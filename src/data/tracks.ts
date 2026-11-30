@@ -132,22 +132,6 @@ const MC = plate('#e1c265', '#371710')
 const GV = plate('#4a1a96', '#b5e07a') // morado con letras verdes; la versión anterior era fondo verde #acd175 y letras moradas #5a1fb0
 const CM = plate('#5a3320', '#e8d9c8') // chocolate
 
-/** Oscurece un color hex (0 = igual, 1 = negro) */
-const darken = (hex: string, amount: number) =>
-  '#' + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - amount)).toString(16).padStart(2, '0')).join('')
-
-const luminance = (hex: string) => {
-  const [r, g, b] = [1, 3, 5].map((i) => {
-    const v = parseInt(hex.slice(i, i + 2), 16) / 255
-    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
-  })
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b
-}
-const contrast = (a: string, b: string) => {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
-  return (hi + 0.05) / (lo + 0.05)
-}
-
 const TRACK_PLATES: Record<string, PlateColors> = {
   MBC: plate('#dd9168', '#102937'), CC: plate('#63a0e3', '#371f10'), WS: plate('#d1925e', '#102637'), DKS: plate('#ea5f66', '#10308f'),
   rDH: plate('#d5c071', '#101837'), rSGB: plate('#d79c6f', '#102737'), rWS: plate('#c9603c', '#08171c'), rAF: plate('#ca885c', '#102837'),
@@ -163,17 +147,7 @@ const TRACK_PLATES: Record<string, PlateColors> = {
   rKB1: plate('#559bf1', '#372610'), rVL1: plate('#52c6f4', '#371b10'),
 }
 
-// Las versiones "2" llevan el color de su pista original, un poco más oscuro
-for (const t of TRACKS) {
-  if (!t.abbr || t.cupId !== 'two' || !t.parentId) continue
-  const base = TRACK_PLATES[getTrack(t.parentId)?.abbr ?? '']
-  if (!base) continue
-  // Fondo un 12 % más oscuro; si las letras (oscuras) pierden contraste, se oscurecen también hasta volver a 4,5
-  const bg = darken(base.bg, 0.12)
-  let fg = base.fg
-  for (let k = 1; k <= 9 && contrast(bg, fg) < 4.5; k++) fg = darken(base.fg, k / 10)
-  TRACK_PLATES[t.abbr] = plate(bg, fg)
-}
+// Las versiones "2" (MBC2, rDH2, SSS2...) no tienen entrada propia: heredan el color y las letras de su pista original (getPlate)
 
 /** Arcoíris suave de Rainbow Road, como las losetas de la carretera de su captura: lo usan sus placas, el texto de la tabla y la imagen de la war */
 export const RAINBOW_STOPS = ['#ee86b4', '#f4a6c6', '#b9dcae', '#8fd6c0', '#8fc8e8', '#9aa6ec', '#bb9cee']

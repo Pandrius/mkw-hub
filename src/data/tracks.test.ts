@@ -63,12 +63,11 @@ describe('getTrackColor', () => {
     expect(new Set(['rCM', 'rCI1', 'rCI2'].map(color)).size).toBe(1)
   })
 
-  it('las versiones "2" llevan el color de su pista original, algo más oscuro', () => {
-    const lum = (hex: string) => [1, 3, 5].reduce((a, i, k) => a + parseInt(hex.slice(i, i + 2), 16) * [0.2126, 0.7152, 0.0722][k], 0)
+  it('las versiones "2" comparten el color del fondo y de las letras de su pista original', () => {
     for (const t of TRACKS.filter((x) => x.cupId === 'two')) {
       const base = getTrack(t.parentId!)!
-      expect(lum(getTrackColor(t)!), t.id).toBeLessThan(lum(getTrackColor(base)!))
-      expect(hue(getTrackColor(t)!), t.id).toBeCloseTo(hue(getTrackColor(base)!), -1)
+      expect(getTrackColor(t), t.id).toBe(getTrackColor(base))
+      expect(getTrackTextColor(t), t.id).toBe(getTrackTextColor(base))
     }
   })
 
@@ -92,8 +91,8 @@ describe('getTrackColor', () => {
     expect(getTrackColor(sinNada)).toMatch(/^#[0-9a-f]{6}$/i)
   })
 
-  // Pistas con contraste más bajo a propósito: SP lleva letras amarillas, rDDJ letras discretas, DKS azul del mono sobre rojo rMMM letras blancas sobre verde césped AH verde brillante sobre marrón y rWS2 (la naranja de rWS ya está casi en 4,5 y su versión más oscura baja un poco)
-  const CONTRASTE_BAJO: Record<string, number> = { SP: 2.2, rDDJ: 3.3, DKS: 3.4, rMMM: 3.5, AH: 2.2, rWS2: 3.8 }
+  // Pistas con contraste más bajo a propósito: SP lleva letras amarillas, rDDJ letras discretas, DKS azul del mono sobre rojo rMMM letras blancas sobre verde césped AH verde brillante sobre marrón
+  const CONTRASTE_BAJO: Record<string, number> = { SP: 2.2, rDDJ: 3.3, DKS: 3.4, rMMM: 3.5, AH: 2.2 }
 
   it('cada placa tiene dos colores y las letras se leen sobre el fondo (contraste de al menos 4,5)', () => {
     const lin = (hex: string, i: number) => {
