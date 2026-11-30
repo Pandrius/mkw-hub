@@ -301,9 +301,7 @@ async function substitute(ctx: Ctx, opts: Record<string, unknown>): Promise<Inte
   })
 }
 
-// --- /stats, /track y /compare -------------------------------------------------------------------
-const isPublic = (opts: Record<string, unknown>) => opts.public === true
-
+// --- /stats, /track y /compare (las ve todo el canal; en MD con el bot, solo quien escribe) -------------------------------------------------------------------
 /** Perfil de MKW Hub de la persona elegida en una opción de usuario de Discord */
 async function profileOfOption(ctx: Ctx, opts: Record<string, unknown>, key: string): Promise<{ profileId: string; name: string } | null> {
   const picked = str(opts[key])
@@ -329,7 +327,7 @@ async function showStats(ctx: Ctx, opts: Record<string, unknown>): Promise<Inter
   const last = int(opts.events)
   const rows = selectTimeline(await ctx.store.timeline(subject.profileId), filter, last)
   if (rows.length === 0) throw new UserError('noStats', { name: subject.name })
-  return reply({ embeds: [statsEmbed(subject.name, rows, ctx.lang, ctx.siteUrl, filter, last)] }, !isPublic(opts))
+  return reply({ embeds: [statsEmbed(subject.name, rows, ctx.lang, ctx.siteUrl, filter, last)] })
 }
 
 async function showTrack(ctx: Ctx, opts: Record<string, unknown>): Promise<InteractionResponse> {
@@ -341,7 +339,7 @@ async function showTrack(ctx: Ctx, opts: Record<string, unknown>): Promise<Inter
   if (!rows.some((r) => r.trackId === track.id && !r.section)) {
     throw new UserError('noTrackData', { name: subject.name, track: `${track.abbr} · ${track.name}` })
   }
-  return reply({ embeds: [trackEmbed(subject.name, track.id, rows, ctx.lang, ctx.siteUrl, filter)] }, !isPublic(opts))
+  return reply({ embeds: [trackEmbed(subject.name, track.id, rows, ctx.lang, ctx.siteUrl, filter)] })
 }
 
 async function showCompare(ctx: Ctx, opts: Record<string, unknown>): Promise<InteractionResponse> {
@@ -359,7 +357,7 @@ async function showCompare(ctx: Ctx, opts: Record<string, unknown>): Promise<Int
   const b = selectTimeline(theirs, filter, last)
   if (a.length === 0) throw new UserError('noStats', { name: myName })
   if (b.length === 0) throw new UserError('noStats', { name: other.name })
-  return reply({ embeds: [compareEmbed({ name: myName, rows: a }, { name: other.name, rows: b }, ctx.lang, ctx.siteUrl, filter, last)] }, !isPublic(opts))
+  return reply({ embeds: [compareEmbed({ name: myName, rows: a }, { name: other.name, rows: b }, ctx.lang, ctx.siteUrl, filter, last)] })
 }
 
 // --- Autocompletado -----------------------------------------------------------------------------
@@ -401,7 +399,7 @@ export async function handleInteraction(i: Interaction, store: BotStore, options
 
     const name = i.data?.name
     const top = i.data?.options ?? []
-    if (name === 'help') return reply({ embeds: [helpEmbed(ctx.lang, ctx.siteUrl)] }, optionsOf(top).public !== true)
+    if (name === 'help') return reply({ embeds: [helpEmbed(ctx.lang, ctx.siteUrl)] })
     if (name === 'stats') return await showStats(ctx, optionsOf(top))
     if (name === 'track') return await showTrack(ctx, optionsOf(top))
     if (name === 'compare') return await showCompare(ctx, optionsOf(top))

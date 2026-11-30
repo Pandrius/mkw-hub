@@ -119,15 +119,21 @@ describe('comandos de estadísticas', () => {
   })
   const opt = (name: string, value: string | number | boolean, type = 3): CommandOption => ({ name, type, value })
 
-  it('/help responde en privado salvo con public', async () => {
-    expect(await handleInteraction(call('help'), store(), SITE)).toMatchObject({ data: { flags: EPHEMERAL, embeds: [{ title: 'MKW Hub commands' }] } })
-    const pub = await handleInteraction(call('help', [opt('public', true, 5)]), store(), SITE)
-    expect((pub as { data: { flags?: number } }).data.flags).toBeUndefined()
+  it('las respuestas las ve todo el canal (sin flag efímero); solo los errores son privados', async () => {
+    for (const [name, options] of [['help', []], ['stats', []], ['track', [opt('track', 'rr')]], ['compare', [opt('player', '222', 6)]]] as const) {
+      const res = await handleInteraction(call(name, [...options]), store(), SITE)
+      expect((res as { data: { flags?: number } }).data.flags, name).toBeUndefined()
+      expect(res).toMatchObject({ data: { embeds: [expect.anything()] } })
+    }
+  })
+
+  it('/help responde con el título', async () => {
+    expect(await handleInteraction(call('help'), store(), SITE)).toMatchObject({ data: { embeds: [{ title: 'MKW Hub commands' }] } })
   })
 
   it('/stats con los últimos N eventos y filtro', async () => {
     const res = await handleInteraction(call('stats', [opt('events', 1, 4), opt('type', 'war')]), store(), SITE)
-    expect(res).toMatchObject({ data: { flags: EPHEMERAL, embeds: [{ title: 'Ana · stats', description: expect.stringContaining('Last 1 events · War') }] } })
+    expect(res).toMatchObject({ data: { embeds: [{ title: 'Ana · stats', description: expect.stringContaining('Last 1 events · War') }] } })
   })
 
   it('/stats de otra persona y /track', async () => {

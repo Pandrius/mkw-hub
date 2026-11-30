@@ -76,12 +76,6 @@ const playerOption = {
   type: 6,
 }
 
-const publicOption = {
-  name: 'public',
-  ...d('Show the answer to everyone in the channel (default: only you)', 'Mostrar la respuesta a todo el canal (por defecto, solo tú)'),
-  type: 5,
-}
-
 const base = { type: 1, contexts: [0, 1], integration_types: [0] }
 
 export const COMMANDS = [
@@ -89,7 +83,6 @@ export const COMMANDS = [
     ...base,
     name: 'help',
     ...d('List the bot commands and what they do', 'Lista los comandos del bot y para qué sirven'),
-    options: [publicOption],
   },
   {
     ...base,
@@ -193,13 +186,13 @@ export const COMMANDS = [
     ...base,
     name: 'stats',
     ...d('Your stats (or another player’s): average position, points, best and worst tracks', 'Tus estadísticas (o las de otro jugador): posición media, puntos, mejores y peores pistas'),
-    options: [eventsOption, typeOption, playerOption, publicOption],
+    options: [eventsOption, typeOption, playerOption],
   },
   {
     ...base,
     name: 'track',
     ...d('Your stats on one track (average, best, latest races)', 'Tus estadísticas en una pista (media, mejor posición, últimas carreras)'),
-    options: [trackOption, typeOption, playerOption, publicOption],
+    options: [trackOption, typeOption, playerOption],
   },
   {
     ...base,
@@ -209,7 +202,6 @@ export const COMMANDS = [
       { name: 'player', ...d('The player to compare yourself with', 'El jugador con el que compararte'), type: 6, required: true },
       eventsOption,
       typeOption,
-      publicOption,
     ],
   },
 ]

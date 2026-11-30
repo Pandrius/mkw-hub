@@ -32,7 +32,7 @@ GitHub Actions (`.github/workflows/ci.yml`) pasa lint, tests y build en cada pus
 
 ## Bot de Discord
 
-Comandos en inglés (con descripciones en español para quien tenga Discord en español): `/help`; `/event start | show | finish`, `/race`, `/fix` y `/sub` para llevar una war o un lounge sin salir de Discord; y `/stats` (últimos N eventos, por tipo), `/track` (tus estadísticas en una pista) y `/compare` (contra otro jugador). Las estadísticas se ven en privado salvo con `public: True`. `/help` se genera desde `src/lib/discord/commands.ts`, así que siempre coincide con lo registrado. Funciona por HTTP en Vercel (`api/discord.ts`); la lógica está en `src/lib/discord/`. Hay un evento activo por canal. Mientras no esté configurado, el endpoint responde 503 y no hace nada.
+Comandos en inglés (con descripciones en español para quien tenga Discord en español): `/help`; `/event start | show | finish`, `/race`, `/fix` y `/sub` para llevar una war o un lounge sin salir de Discord; y `/stats` (últimos N eventos, por tipo), `/track` (tus estadísticas en una pista) y `/compare` (contra otro jugador). Las respuestas las ve todo el canal; quien las quiera en privado, escribe los comandos al bot por MD. `/help` se genera desde `src/lib/discord/commands.ts`, así que siempre coincide con lo registrado. Funciona por HTTP en Vercel (`api/discord.ts`); la lógica está en `src/lib/discord/`. Hay un evento activo por canal. Mientras no esté configurado, el endpoint responde 503 y no hace nada.
 
 Puesta en marcha (una vez):
 
