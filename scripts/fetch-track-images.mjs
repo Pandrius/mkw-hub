@@ -4,10 +4,12 @@
  *   public/tracks/<abbr>.webp      800 px  → tarjetas, lista de pistas, cinta de WR
  *   public/tracks/hd/<abbr>.webp  1600 px  → cabeceras de pista en alta definición
  *
- * Incluye las 30 pistas principales y las 10 pistas SNES.
+ * Incluye las 30 pistas principales, las 10 pistas SNES y las 8 versiones "2".
+ * Salta las que ya existen en public/tracks (borra el archivo para volver a descargarlo).
  *
  * Uso: node scripts/fetch-track-images.mjs
  */
+import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import sharp from 'sharp'
 
@@ -69,6 +71,16 @@ const FILES = {
   rCI1: 'MKWorld SNES Choco Island 1 Icon.png',
   rCI2: 'MKWorld SNES Choco Island 2 Icon.png',
   rVL1: 'MKWorld SNES Vanilla Lake 1 Icon.png',
+
+  // Versiones "2" (1.9.0)
+  MBC2: 'MKWorld Mario Bros. Circuit 2 Icon.png',
+  rDH2: 'MKWorld Desert Hills 2 Icon.png',
+  rSGB2: 'MKWorld Shy Guy Bazaar 2 Icon.png',
+  rWS2: 'MKWorld Wario Stadium 2 Icon.png',
+  rAF2: 'MKWorld Airship Fortress 2 Icon.png',
+  rDKP2: 'MKWorld DK Pass 2 Icon.png',
+  rKTB2: 'MKWorld Koopa Troopa Beach 2 Icon.png',
+  SSS2: 'MKWorld Salty Salty Speedway 2 Icon.png',
 }
 
 const UA = { 'User-Agent': 'MKWHub/1.0 (https://mkw-hub.vercel.app)' }
@@ -106,6 +118,7 @@ const urls = await fileUrls()
 
 let count = 0
 for (const [abbr, url] of Object.entries(urls)) {
+  if (existsSync(`public/tracks/hd/${abbr}.webp`) && existsSync(`public/tracks/${abbr}.webp`)) continue
   if (!url) {
     console.warn(`[!] ${abbr}: no encontrada en el wiki`)
     continue
@@ -128,7 +141,7 @@ for (const [abbr, url] of Object.entries(urls)) {
   await writeFile(`public/tracks/hd/${abbr}.webp`, hd)
   await writeFile(`public/tracks/${abbr}.webp`, card)
   count++
-  console.log(`[${count}/40] ${abbr}: 800w ${(card.length / 1024).toFixed(0)} KB | 1600w ${(hd.length / 1024).toFixed(0)} KB`)
+  console.log(`[${count}/${Object.keys(FILES).length}] ${abbr}: 800w ${(card.length / 1024).toFixed(0)} KB | 1600w ${(hd.length / 1024).toFixed(0)} KB`)
   await sleep(250)
 }
 

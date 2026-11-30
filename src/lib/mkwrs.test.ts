@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { countryCodeFromName } from './countries'
-import { parseCsv, parseWorldRecords } from './mkwrs'
+import { findUnknownTrackNames, parseCsv, parseWorldRecords } from './mkwrs'
 
 // Filas reales del CSV de mkwrs (recortadas a 30 columnas tal cual)
 const CSV = [
@@ -16,6 +16,14 @@ describe('parseCsv', () => {
       ['1', 'a, b', 'say "hi"'],
       ['2', 'x', 'y'],
     ])
+  })
+})
+
+describe('findUnknownTrackNames', () => {
+  it('avisa de pistas nuevas y no de las que ya tenemos ni de las categorías Glitch', () => {
+    expect(findUnknownTrackNames(CSV)).toEqual([])
+    const nueva = CSV.split('\n')[1].replace('Moo Moo Meadows', 'Nueva Pista 9')
+    expect(findUnknownTrackNames(CSV + '\n' + nueva)).toEqual(['Nueva Pista 9'])
   })
 })
 

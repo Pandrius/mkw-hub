@@ -69,10 +69,11 @@ export const en: Record<MessageKey, string> = {
   'cup.lightning': 'Lightning Cup',
   'cup.special': 'Special Cup',
   'cup.snes': 'SNES tracks (1.8.0)',
+  'cup.two': 'Tracks 2 (1.9.0)',
 
   'home.kicker': 'MARIO KART WORLD · COMPETITIVE SCENE',
   'home.hintTracks': 'Time trial strats and how to play the items',
-  'home.hintTT': 'World records for all 40 tracks, kept up to date',
+  'home.hintTT': 'World records for all 48 tracks, kept up to date',
   'home.hintStats': 'Your wars and lounges, track by track',
   'home.hintTeams': 'Teams from Mario Kart Central',
   'home.latestWr': 'LATEST WORLD RECORD',

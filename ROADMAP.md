@@ -23,7 +23,7 @@ Fan site no oficial para la comunidad competitiva de Mario Kart World.
 ## Fases
 
 ### 1. Base
-- [x] Lista de pistas (30 + 10 variantes SNES de la 1.8.0)
+- [x] Lista de pistas (30 + 10 variantes SNES de la 1.8.0 + 8 versiones «2» de la 1.9.0)
 - [x] Página de pista con pestañas: guía de contrarreloj, guía de carreras, tiempos, estadísticas
 - [x] Cálculo de puntos de war (12/11/10 jugadores) con tests
 - [x] Login con Discord
@@ -32,7 +32,7 @@ Fan site no oficial para la comunidad competitiva de Mario Kart World.
 ### 2. Contrarreloj
 - [x] Tiempos por pista: **Carrera completa** y **FLAP** (vuelta rápida), con marca **NITA**
 - [x] Rankings por pista y categoría con enlace a la prueba
-- [x] Récords mundiales de las 40 pistas (actual + historial, bandera, vídeo, combo y parciales),
+- [x] Récords mundiales de las 48 pistas (actual + historial, bandera, vídeo, combo y parciales),
       sincronizados cada día desde mkwrs.com / canal @MKWorldRecords (cron de Vercel)
 - [x] Panel de administración: roles y permisos de editor (contrarreloj / strats)
 - [x] Web en español e inglés

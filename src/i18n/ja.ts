@@ -69,6 +69,7 @@ export const ja: Record<MessageKey, string> = {
   'cup.lightning': 'サンダーカップ',
   'cup.special': 'スペシャルカップ',
   'cup.snes': 'SNESコース（1.8.0）',
+  'cup.two': 'コース2（1.9.0）',
 
   'home.kicker': 'マリオカート ワールド · 競技シーン',
   'home.hintTracks': 'タイムアタックの攻略とアイテムの使い方',

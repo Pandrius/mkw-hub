@@ -1,7 +1,7 @@
 /**
  * Sincronización periódica (cron diario de Vercel, ver vercel.json).
  *
- * - Récords mundiales de las 40 pistas desde mkwrs.com.
+ * - Récords mundiales de todas las pistas desde mkwrs.com (y aviso si mkwrs lista pistas nuevas).
  * - Equipos de Mario Kart World desde Mario Kart Central (MKC).
  * - Comprobación y sincronización de rosters de los usuarios registrados contra MKC (1 vez al día).
  * - Recalcula los rankings de logros, récords y coronas de la comunidad (y avisa a quien pierde un récord o el trono).
@@ -12,7 +12,7 @@
  */
 import { timingSafeEqual } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
-import { MKWRS_CSV_URL, parseWorldRecords } from '../src/lib/mkwrs.js'
+import { MKWRS_CSV_URL, findUnknownTrackNames, parseWorldRecords } from '../src/lib/mkwrs.js'
 import { loadCommunity } from '../src/lib/communityServer.js'
 import { reverifyPending } from '../src/lib/loungeSync.js'
 import { syncAllRegisteredUsersMkc } from '../src/lib/mkc.js'
@@ -44,7 +44,11 @@ export async function GET(request: Request): Promise<Response> {
   const res = await fetch(MKWRS_CSV_URL, { headers: { 'User-Agent': 'MKW Hub (https://mkw-hub.vercel.app)' } })
   if (!res.ok) return Response.json({ ok: false, error: `mkwrs respondió ${res.status}` }, { status: 502 })
 
-  const records = parseWorldRecords(await res.text())
+  const csv = await res.text()
+  const records = parseWorldRecords(csv)
+  // Pistas que mkwrs ya lista y todavía no están en la web: se avisan en el log y en la respuesta
+  const newTracks = findUnknownTrackNames(csv)
+  if (newTracks.length > 0) console.warn('Pistas nuevas en mkwrs sin añadir a src/data/tracks.ts:', newTracks.join(', '))
   // Si el CSV viene vacío o roto, no se toca nada para no borrar los récords
   if (records.length < 100) {
     return Response.json({ ok: false, error: `CSV sospechoso: solo ${records.length} récords` }, { status: 502 })
@@ -186,6 +190,7 @@ export async function GET(request: Request): Promise<Response> {
     worldRecords: records.length,
     tracks,
     removed: count ?? 0,
+    newTracks,
     mkcTeams: mkcTeamsCount,
     usersChecked: userRosterStats.checked,
     usersUpdated: userRosterStats.updated,

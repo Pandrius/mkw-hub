@@ -69,10 +69,11 @@ export const fr: Record<MessageKey, string> = {
   'cup.lightning': 'Coupe Éclair',
   'cup.special': 'Coupe Spéciale',
   'cup.snes': 'Circuits SNES (1.8.0)',
+  'cup.two': 'Circuits 2 (1.9.0)',
 
   'home.kicker': 'MARIO KART WORLD · SCÈNE COMPÉTITIVE',
   'home.hintTracks': 'Strats de contre-la-montre et comment jouer les objets',
-  'home.hintTT': 'Records du monde des 40 circuits, toujours à jour',
+  'home.hintTT': 'Records du monde des 48 circuits, toujours à jour',
   'home.hintStats': 'Tes wars et lounges, circuit par circuit',
   'home.hintTeams': 'Les équipes de Mario Kart Central',
   'home.latestWr': 'DERNIER RECORD DU MONDE',

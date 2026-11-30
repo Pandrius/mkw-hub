@@ -7,7 +7,7 @@ import { formatDate, formatTime } from '../lib/time'
 import { daysSince, listCurrentWorldRecords, type WorldRecord } from '../lib/worldRecords'
 import { Flag } from './ui'
 
-/** Récord mundial vigente de las 40 pistas. */
+/** Récord mundial vigente de las 48 pistas. */
 export default function WorldRecordsTable() {
   const { t, locale } = useI18n()
   const { enabled } = useAuth()

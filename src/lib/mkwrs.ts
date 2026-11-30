@@ -91,6 +91,19 @@ export function toWorldRecord(cols: string[]): WorldRecordRow | null {
   }
 }
 
+/**
+ * Nombres de pista del CSV que no tenemos en TRACKS (pistas nuevas del juego). Ignora las categorías "(Glitch)".
+ * La sincronización diaria los avisa para añadirlos a src/data/tracks.ts.
+ */
+export function findUnknownTrackNames(csv: string): string[] {
+  const unknown = new Set<string>()
+  for (const cols of parseCsv(csv)) {
+    const name = cols[COL.track]?.trim()
+    if (name && !/\(glitch\)/i.test(name) && Number.isInteger(Number(cols[COL.id])) && !trackIdByName.has(name.toLowerCase())) unknown.add(name)
+  }
+  return [...unknown].sort()
+}
+
 export function parseWorldRecords(csv: string): WorldRecordRow[] {
   return parseCsv(csv)
     .map(toWorldRecord)

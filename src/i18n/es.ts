@@ -68,10 +68,11 @@ export const es = {
   'cup.lightning': 'Copa Rayo',
   'cup.special': 'Copa Especial',
   'cup.snes': 'Pistas SNES (1.8.0)',
+  'cup.two': 'Pistas 2 (1.9.0)',
 
   'home.kicker': 'MARIO KART WORLD · ESCENA COMPETITIVA',
   'home.hintTracks': 'Strats de contrarreloj y cómo moverse con items',
-  'home.hintTT': 'Récords mundiales de las 40 pistas, al día',
+  'home.hintTT': 'Récords mundiales de las 48 pistas, al día',
   'home.hintStats': 'Tus wars y lounges, pista a pista',
   'home.hintTeams': 'Equipos de Mario Kart Central',
   'home.latestWr': 'ÚLTIMO RÉCORD MUNDIAL',

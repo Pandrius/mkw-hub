@@ -69,7 +69,7 @@ describe('scoreHit', () => {
 describe('searchTracks', () => {
   it('encuentra por nombre y por abreviatura sin distinguir mayúsculas', () => {
     expect(searchTracks('rainbow', TRACKS).map((h) => h.id)).toEqual(['rainbow-road'])
-    expect(searchTracks('rdkp', TRACKS).map((h) => h.id)).toEqual(['dk-pass'])
+    expect(searchTracks('rdkp', TRACKS).map((h) => h.id)).toEqual(['dk-pass', 'dk-pass-2'])
   })
 
   it('la "r" de las retro es opcional', () => {

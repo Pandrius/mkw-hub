@@ -150,6 +150,6 @@ describe('handleInteraction', () => {
       store,
       SITE,
     )
-    expect(res).toMatchObject({ type: ResponseType.AutocompleteResult, data: { choices: [{ value: 'rDKP' }] } })
+    expect(res).toMatchObject({ type: ResponseType.AutocompleteResult, data: { choices: [{ value: 'rDKP' }, { value: 'rDKP2' }] } })
   })
 })
