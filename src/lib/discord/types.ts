@@ -22,6 +22,7 @@ export const OptionType = {
   String: 3,
   Integer: 4,
   Boolean: 5,
+  User: 6,
 } as const
 
 /** Mensaje visible solo para quien ejecuta el comando */
@@ -51,6 +52,8 @@ export type Interaction = {
     options?: CommandOption[]
     /** Botones (MESSAGE_COMPONENT) */
     custom_id?: string
+    /** Datos de los usuarios mencionados en las opciones de tipo usuario */
+    resolved?: { users?: Record<string, DiscordUser> }
   }
 }
 

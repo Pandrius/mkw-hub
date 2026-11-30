@@ -2,74 +2,108 @@
  * Definición de los comandos de barra del bot (se registran con scripts/register-discord-commands.mjs).
  * Sin imports a propósito: el script de registro lo carga directamente con Node.
  *
- * Tipos de opción: 1 = subcomando, 3 = texto, 4 = entero, 5 = sí/no.
+ * Nombres y opciones en inglés; las descripciones salen en español para quien tenga Discord en español.
+ * /help se genera a partir de esta lista (src/lib/discord/help.ts), así que cada comando se describe una sola vez.
+ *
+ * Tipos de opción: 1 = subcomando, 3 = texto, 4 = entero, 5 = sí/no, 6 = usuario de Discord.
  * contexts: 0 = servidor, 1 = MD con el bot. integration_types: 0 = instalado en servidor.
  */
 
-const en = (text: string) => ({ 'en-US': text, 'en-GB': text })
+/** Descripción en inglés (la de por defecto) y en español (es-ES / es-419) */
+const d = (en: string, es: string) => ({ description: en, description_localizations: { 'es-ES': es, 'es-419': es } })
 
 const trackOption = {
-  name: 'pista',
-  name_localizations: { 'en-US': 'track', 'en-GB': 'track' },
-  description: 'Abreviatura de la pista (p. ej. rDKP, CC, RR)',
-  description_localizations: en('Track abbreviation (e.g. rDKP, CC, RR)'),
+  name: 'track',
+  ...d('Track abbreviation (e.g. rDKP, CC, RR)', 'Abreviatura de la pista (p. ej. rDKP, CC, RR)'),
   type: 3,
   required: true,
   autocomplete: true,
 }
 
 const positionsOption = {
-  name: 'posiciones',
-  name_localizations: { 'en-US': 'positions', 'en-GB': 'positions' },
-  description: 'War: "1 3 5 7 9 11" en orden de alineación (x = ausente) o "nombre=pos, …". Lounge: tu posición',
-  description_localizations: en('War: "1 3 5 7 9 11" in lineup order (x = absent) or "name=pos, …". Lounge: your position'),
+  name: 'positions',
+  ...d(
+    'War: "1 3 5 7 9 11" in lineup order (x = absent) or "name=pos, …". Lounge: your position',
+    'War: "1 3 5 7 9 11" en orden de alineación (x = ausente) o "nombre=pos, …". Lounge: tu posición',
+  ),
   type: 3,
   required: true,
 }
 
-const missingAwayOption = {
-  name: 'faltan_rival',
-  name_localizations: { 'en-US': 'missing_opponent', 'en-GB': 'missing_opponent' },
-  description: 'Jugadores del rival que faltan en esta carrera (0-2)',
-  description_localizations: en('Opponent players missing in this race (0-2)'),
+const missingOpponentOption = {
+  name: 'missing_opponent',
+  ...d('Opponent players missing in this race (0-2)', 'Jugadores del rival que faltan en esta carrera (0-2)'),
   type: 4,
   min_value: 0,
   max_value: 2,
 }
 
-const raceNoOption = (required: boolean) => ({
-  name: 'numero',
-  name_localizations: { 'en-US': 'number', 'en-GB': 'number' },
-  description: required ? 'Número de la carrera a corregir (1-12)' : 'Número de carrera (por defecto, la siguiente)',
-  description_localizations: en(required ? 'Race number to fix (1-12)' : 'Race number (defaults to the next one)'),
+const raceNumberOption = (required: boolean) => ({
+  name: 'number',
+  ...(required
+    ? d('Race number to fix (1-12)', 'Número de la carrera a corregir (1-12)')
+    : d('Race number (defaults to the next one)', 'Número de carrera (por defecto, la siguiente)')),
   type: 4,
   required,
   min_value: 1,
   max_value: 12,
 })
 
+// --- Estadísticas -------------------------------------------------------------------------------
+const typeOption = {
+  name: 'type',
+  ...d('Which events to count (default: all)', 'Qué eventos contar (por defecto, todos)'),
+  type: 3,
+  choices: [
+    { name: 'All', value: 'all', name_localizations: { 'es-ES': 'Todo', 'es-419': 'Todo' } },
+    { name: 'War', value: 'war' },
+    { name: 'Lounge', value: 'lounge' },
+    { name: 'SQ', value: 'sq' },
+  ],
+}
+
+const eventsOption = {
+  name: 'events',
+  ...d('Only your last N events (default: all of them)', 'Solo tus últimos N eventos (por defecto, todos)'),
+  type: 4,
+  min_value: 1,
+  max_value: 100,
+}
+
+const playerOption = {
+  name: 'player',
+  ...d('Another player (default: you)', 'Otro jugador (por defecto, tú)'),
+  type: 6,
+}
+
+const publicOption = {
+  name: 'public',
+  ...d('Show the answer to everyone in the channel (default: only you)', 'Mostrar la respuesta a todo el canal (por defecto, solo tú)'),
+  type: 5,
+}
+
 const base = { type: 1, contexts: [0, 1], integration_types: [0] }
 
 export const COMMANDS = [
   {
     ...base,
-    name: 'evento',
-    name_localizations: { 'en-US': 'event', 'en-GB': 'event' },
-    description: 'Eventos de MKW Hub (war o lounge) en este canal',
-    description_localizations: en('MKW Hub events (war or lounge) in this channel'),
+    name: 'help',
+    ...d('List the bot commands and what they do', 'Lista los comandos del bot y para qué sirven'),
+    options: [publicOption],
+  },
+  {
+    ...base,
+    name: 'event',
+    ...d('MKW Hub events (war or lounge) in this channel', 'Eventos de MKW Hub (war o lounge) en este canal'),
     options: [
       {
         type: 1,
-        name: 'iniciar',
-        name_localizations: { 'en-US': 'start', 'en-GB': 'start' },
-        description: 'Empieza una war o un lounge en este canal',
-        description_localizations: en('Start a war or a lounge in this channel'),
+        name: 'start',
+        ...d('Start a war or a lounge in this channel', 'Empieza una war o un lounge en este canal'),
         options: [
           {
-            name: 'tipo',
-            name_localizations: { 'en-US': 'kind', 'en-GB': 'kind' },
-            description: 'War (6v6) o Lounge',
-            description_localizations: en('War (6v6) or Lounge'),
+            name: 'kind',
+            ...d('War (6v6) or Lounge', 'War (6v6) o Lounge'),
             type: 3,
             required: true,
             choices: [
@@ -78,92 +112,104 @@ export const COMMANDS = [
             ],
           },
           {
-            name: 'jugadores',
-            name_localizations: { 'en-US': 'players', 'en-GB': 'players' },
-            description: 'War: 6 jugadores separados por comas (Usuario = nombre en el juego). Lounge: tu nombre',
-            description_localizations: en('War: 6 comma-separated players (User = in-game name). Lounge: your name'),
+            name: 'players',
+            ...d(
+              'War: 6 comma-separated players (User = in-game name). Lounge: your name',
+              'War: 6 jugadores separados por comas (Usuario = nombre en el juego). Lounge: tu nombre',
+            ),
             type: 3,
           },
           {
             name: 'tag',
-            description: 'Tag de tu equipo (por defecto, tu equipo de MKC)',
-            description_localizations: en('Your team tag (defaults to your MKC team)'),
+            ...d('Your team tag (defaults to your MKC team)', 'Tag de tu equipo (por defecto, tu equipo de MKC)'),
             type: 3,
             max_length: 12,
           },
           {
-            name: 'rival',
-            name_localizations: { 'en-US': 'opponent', 'en-GB': 'opponent' },
-            description: 'Tag del equipo rival',
-            description_localizations: en('Opponent team tag'),
+            name: 'opponent',
+            ...d('Opponent team tag', 'Tag del equipo rival'),
             type: 3,
             max_length: 12,
           },
           {
-            name: 'forzar',
-            name_localizations: { 'en-US': 'force', 'en-GB': 'force' },
-            description: 'Sustituye el evento abierto de este canal (sigue abierto en la web)',
-            description_localizations: en('Replace the open event of this channel (it stays open on the website)'),
+            name: 'force',
+            ...d(
+              'Replace the open event of this channel (it stays open on the website)',
+              'Sustituye el evento abierto de este canal (sigue abierto en la web)',
+            ),
             type: 5,
           },
         ],
       },
       {
         type: 1,
-        name: 'ver',
-        name_localizations: { 'en-US': 'show', 'en-GB': 'show' },
-        description: 'Muestra el marcador del evento de este canal',
-        description_localizations: en('Show the scoreboard of this channel’s event'),
+        name: 'show',
+        ...d('Show the scoreboard of this channel’s event', 'Muestra el marcador del evento de este canal'),
       },
       {
         type: 1,
-        name: 'finalizar',
-        name_localizations: { 'en-US': 'finish', 'en-GB': 'finish' },
-        description: 'Finaliza el evento (pide confirmación; después queda bloqueado)',
-        description_localizations: en('Finish the event (asks for confirmation; it is locked afterwards)'),
+        name: 'finish',
+        ...d(
+          'Finish the event (asks for confirmation; it is locked afterwards)',
+          'Finaliza el evento (pide confirmación; después queda bloqueado)',
+        ),
       },
     ],
   },
   {
     ...base,
-    name: 'carrera',
-    name_localizations: { 'en-US': 'race', 'en-GB': 'race' },
-    description: 'Registra una carrera del evento de este canal',
-    description_localizations: en('Record a race of this channel’s event'),
-    options: [trackOption, positionsOption, raceNoOption(false), missingAwayOption],
+    name: 'race',
+    ...d('Record a race of this channel’s event', 'Registra una carrera del evento de este canal'),
+    options: [trackOption, positionsOption, raceNumberOption(false), missingOpponentOption],
   },
   {
     ...base,
-    name: 'corregir',
-    name_localizations: { 'en-US': 'fix', 'en-GB': 'fix' },
-    description: 'Corrige una carrera ya registrada',
-    description_localizations: en('Fix an already recorded race'),
-    options: [raceNoOption(true), trackOption, positionsOption, missingAwayOption],
+    name: 'fix',
+    ...d('Fix an already recorded race', 'Corrige una carrera ya registrada'),
+    options: [raceNumberOption(true), trackOption, positionsOption, missingOpponentOption],
   },
   {
     ...base,
     name: 'sub',
-    description: 'Sustitución en la war de este canal',
-    description_localizations: en('Substitution in this channel’s war'),
+    ...d('Substitution in this channel’s war', 'Sustitución en la war de este canal'),
     options: [
       {
-        name: 'sale',
-        name_localizations: { 'en-US': 'out', 'en-GB': 'out' },
-        description: 'Jugador que sale (nombre o número en la alineación)',
-        description_localizations: en('Player going out (name or lineup number)'),
+        name: 'out',
+        ...d('Player going out (name or lineup number)', 'Jugador que sale (nombre o número en la alineación)'),
         type: 3,
         required: true,
         autocomplete: true,
       },
       {
-        name: 'entra',
-        name_localizations: { 'en-US': 'in', 'en-GB': 'in' },
-        description: 'Jugador que entra (Usuario = nombre en el juego)',
-        description_localizations: en('Player coming in (User = in-game name)'),
+        name: 'in',
+        ...d('Player coming in (User = in-game name)', 'Jugador que entra (Usuario = nombre en el juego)'),
         type: 3,
         required: true,
         max_length: 80,
       },
+    ],
+  },
+  {
+    ...base,
+    name: 'stats',
+    ...d('Your stats (or another player’s): average position, points, best and worst tracks', 'Tus estadísticas (o las de otro jugador): posición media, puntos, mejores y peores pistas'),
+    options: [eventsOption, typeOption, playerOption, publicOption],
+  },
+  {
+    ...base,
+    name: 'track',
+    ...d('Your stats on one track (average, best, latest races)', 'Tus estadísticas en una pista (media, mejor posición, últimas carreras)'),
+    options: [trackOption, typeOption, playerOption, publicOption],
+  },
+  {
+    ...base,
+    name: 'compare',
+    ...d('Compare your stats with another player’s, overall and track by track', 'Compara tus estadísticas con las de otro jugador, en general y pista a pista'),
+    options: [
+      { name: 'player', ...d('The player to compare yourself with', 'El jugador con el que compararte'), type: 6, required: true },
+      eventsOption,
+      typeOption,
+      publicOption,
     ],
   },
 ]

@@ -1,4 +1,5 @@
 import type { EventDetail, EventKind } from '../events'
+import type { TimedResult } from '../form'
 import { langFromLocale, msg, type BotLang, type BotMessageKey } from './messages.js'
 import {
   RACES_PER_EVENT,
@@ -14,7 +15,9 @@ import {
   trackChoices,
   type LineupPlayer,
 } from './parse.js'
+import { helpEmbed } from './help.js'
 import { scoreboardEmbed } from './render.js'
+import { asFilter, compareEmbed, selectTimeline, statsEmbed, trackEmbed } from './statsView.js'
 import {
   EPHEMERAL,
   InteractionType,
@@ -71,6 +74,10 @@ export interface BotStore {
     missingAway: number,
   ): Promise<void>
   finishEvent(actor: string, eventId: string): Promise<void>
+  /** Todas las carreras de eventos finalizados de un perfil (para estadísticas) */
+  timeline(profileId: string): Promise<TimedResult[]>
+  /** Nombre de usuario del perfil en MKW Hub */
+  profileName(profileId: string): Promise<string>
 }
 
 export type BotOptions = { siteUrl: string }
@@ -147,20 +154,20 @@ async function requireEvent(ctx: Ctx, mustBeOpen: boolean): Promise<{ active: Ac
 const boardFor = (ctx: Ctx, detail: EventDetail, lineup: LineupPlayer[]): Embed =>
   scoreboardEmbed(detail, ctx.lang, ctx.siteUrl, lineup)
 
-// --- /evento iniciar ----------------------------------------------------------------------------
+// --- /event start ----------------------------------------------------------------------------
 async function startEvent(ctx: Ctx, opts: Record<string, unknown>): Promise<InteractionResponse> {
   const channel = requireChannel(ctx)
-  const kind: EventKind = opts.tipo === 'lounge' ? 'lounge' : 'war'
-  const players = parsePlayerList(str(opts.jugadores))
+  const kind: EventKind = opts.kind === 'lounge' ? 'lounge' : 'war'
+  const players = parsePlayerList(str(opts.players))
   if (kind === 'war' && players.length !== 6) throw new UserError('warNeedsSix', { n: players.length })
 
   const [actor, current] = await Promise.all([requireActor(ctx), ctx.store.getActive(channel)])
-  if (current && opts.forzar !== true) {
+  if (current && opts.force !== true) {
     const old = await ctx.store.getEvent(current.eventId)
     if (old?.event.status === 'open') throw new UserError('eventOpenHere')
   }
   // Forzar solo puede quien también puede editar el evento abierto que se sustituye
-  if (current && opts.forzar === true && !(await ctx.store.canEdit(actor, current.eventId))) {
+  if (current && opts.force === true && !(await ctx.store.canEdit(actor, current.eventId))) {
     const old = await ctx.store.getEvent(current.eventId)
     if (old?.event.status === 'open') throw new UserError('forbidden')
   }
@@ -178,7 +185,7 @@ async function startEvent(ctx: Ctx, opts: Record<string, unknown>): Promise<Inte
   if (kind === 'war') {
     // Como en la web: por defecto, el primer equipo del usuario; con tag, el suyo que coincida
     const tag = str(opts.tag)?.trim() ?? ''
-    const rival = str(opts.rival)?.trim() ?? ''
+    const rival = str(opts.opponent)?.trim() ?? ''
     const [mine, rivals] = await Promise.all([ctx.store.teamsOf(actor), rival ? ctx.store.teamsByTag(rival) : []])
     const team = tag ? mine.find((t) => t.tag.toLowerCase() === tag.toLowerCase()) : mine[0]
     const opponent = rivals.length === 1 && rivals[0].id !== team?.id ? rivals[0] : undefined
@@ -203,13 +210,13 @@ async function startEvent(ctx: Ctx, opts: Record<string, unknown>): Promise<Inte
   })
 }
 
-// --- /evento ver --------------------------------------------------------------------------------
+// --- /event show --------------------------------------------------------------------------------
 async function showEvent(ctx: Ctx): Promise<InteractionResponse> {
   const { active, detail } = await requireEvent(ctx, false)
   return reply({ embeds: [boardFor(ctx, detail, lineupPlayers(active.lineup, detail.players))] })
 }
 
-// --- /evento finalizar (con confirmación por botones) -------------------------------------------
+// --- /event finish (con confirmación por botones) -------------------------------------------
 async function askFinish(ctx: Ctx): Promise<InteractionResponse> {
   const actor = await requireActor(ctx)
   const { detail } = await requireEvent(ctx, true)
@@ -239,21 +246,21 @@ async function onButton(ctx: Ctx): Promise<InteractionResponse> {
   return update({ content: msg(ctx.lang, 'finished'), embeds: detail ? [boardFor(ctx, detail, [])] : [] })
 }
 
-// --- /carrera y /corregir -----------------------------------------------------------------------
+// --- /race y /fix -----------------------------------------------------------------------
 async function saveRace(ctx: Ctx, opts: Record<string, unknown>, fix: boolean): Promise<InteractionResponse> {
   const [actor, { active, detail }] = await Promise.all([requireActor(ctx), requireEvent(ctx, true)])
-  const track = findTrack(str(opts.pista))
-  if (!track) throw new UserError('unknownTrack', { track: str(opts.pista) ?? '' })
+  const track = findTrack(str(opts.track))
+  if (!track) throw new UserError('unknownTrack', { track: str(opts.track) ?? '' })
 
-  const given = int(opts.numero)
+  const given = int(opts.number)
   const raceNo = given ?? nextRaceNo(detail.races)
   if (raceNo > RACES_PER_EVENT) throw new UserError(given ? 'raceNoRange' : 'eventFull')
   if (raceNo < 1) throw new UserError('raceNoRange')
 
   const isWar = detail.event.kind === 'war'
-  const missingAway = isWar ? (int(opts.faltan_rival) ?? 0) : 0
+  const missingAway = isWar ? (int(opts.missing_opponent) ?? 0) : 0
   const lineup = lineupPlayers(active.lineup, detail.players)
-  const positions = str(opts.posiciones) ?? ''
+  const positions = str(opts.positions) ?? ''
   const parsed = isWar
     ? parseWarPositions(positions, lineup, detail.players, missingAway)
     : parseLoungePosition(positions, detail.players[0]?.id ?? 0)
@@ -274,11 +281,11 @@ async function substitute(ctx: Ctx, opts: Record<string, unknown>): Promise<Inte
   if (detail.event.kind !== 'war') throw new UserError('subWarOnly')
 
   const lineup = lineupPlayers(active.lineup, detail.players)
-  const out = str(opts.sale) ?? ''
+  const out = str(opts.out) ?? ''
   const slot = findLineupSlot(lineup, out)
   if (slot < 0) throw new UserError('subUnknownOut', { name: out })
 
-  const entry = (str(opts.entra) ?? '').trim()
+  const entry = (str(opts.in) ?? '').trim()
   const name = inGameName(entry)
   const known = detail.players.find((p) => p.name.toLowerCase() === name.toLowerCase())
   if (known && lineup.some((p) => p.id === known.id)) throw new UserError('subAlreadyIn', { name: known.name })
@@ -294,13 +301,74 @@ async function substitute(ctx: Ctx, opts: Record<string, unknown>): Promise<Inte
   })
 }
 
+// --- /stats, /track y /compare -------------------------------------------------------------------
+const isPublic = (opts: Record<string, unknown>) => opts.public === true
+
+/** Perfil de MKW Hub de la persona elegida en una opción de usuario de Discord */
+async function profileOfOption(ctx: Ctx, opts: Record<string, unknown>, key: string): Promise<{ profileId: string; name: string } | null> {
+  const picked = str(opts[key])
+  if (!picked) return null
+  const profileId = await ctx.store.profileForDiscord(picked)
+  const user = ctx.i.data?.resolved?.users?.[picked]
+  const display = user?.global_name || user?.username || `<@${picked}>`
+  if (!profileId) throw new UserError('playerNotLinked', { name: display })
+  return { profileId, name: await ctx.store.profileName(profileId).catch(() => display) }
+}
+
+/** Quien pide las stats (siempre vinculado) o, con la opción player, otra persona */
+async function subjectOf(ctx: Ctx, opts: Record<string, unknown>): Promise<{ profileId: string; name: string }> {
+  const other = await profileOfOption(ctx, opts, 'player')
+  if (other) return other
+  const profileId = await requireActor(ctx)
+  return { profileId, name: await ctx.store.profileName(profileId).catch(() => ctx.i.member?.user.username ?? ctx.i.user?.username ?? '') }
+}
+
+async function showStats(ctx: Ctx, opts: Record<string, unknown>): Promise<InteractionResponse> {
+  const subject = await subjectOf(ctx, opts)
+  const filter = asFilter(opts.type)
+  const last = int(opts.events)
+  const rows = selectTimeline(await ctx.store.timeline(subject.profileId), filter, last)
+  if (rows.length === 0) throw new UserError('noStats', { name: subject.name })
+  return reply({ embeds: [statsEmbed(subject.name, rows, ctx.lang, ctx.siteUrl, filter, last)] }, !isPublic(opts))
+}
+
+async function showTrack(ctx: Ctx, opts: Record<string, unknown>): Promise<InteractionResponse> {
+  const track = findTrack(str(opts.track))
+  if (!track) throw new UserError('unknownTrack', { track: str(opts.track) ?? '' })
+  const subject = await subjectOf(ctx, opts)
+  const filter = asFilter(opts.type)
+  const rows = selectTimeline(await ctx.store.timeline(subject.profileId), filter)
+  if (!rows.some((r) => r.trackId === track.id && !r.section)) {
+    throw new UserError('noTrackData', { name: subject.name, track: `${track.abbr} · ${track.name}` })
+  }
+  return reply({ embeds: [trackEmbed(subject.name, track.id, rows, ctx.lang, ctx.siteUrl, filter)] }, !isPublic(opts))
+}
+
+async function showCompare(ctx: Ctx, opts: Record<string, unknown>): Promise<InteractionResponse> {
+  const me = await requireActor(ctx)
+  const other = await profileOfOption(ctx, opts, 'player')
+  if (!other || other.profileId === me) throw new UserError('compareSelf')
+  const filter = asFilter(opts.type)
+  const last = int(opts.events)
+  const [mine, theirs, myName] = await Promise.all([
+    ctx.store.timeline(me),
+    ctx.store.timeline(other.profileId),
+    ctx.store.profileName(me).catch(() => ctx.i.member?.user.username ?? ctx.i.user?.username ?? ''),
+  ])
+  const a = selectTimeline(mine, filter, last)
+  const b = selectTimeline(theirs, filter, last)
+  if (a.length === 0) throw new UserError('noStats', { name: myName })
+  if (b.length === 0) throw new UserError('noStats', { name: other.name })
+  return reply({ embeds: [compareEmbed({ name: myName, rows: a }, { name: other.name, rows: b }, ctx.lang, ctx.siteUrl, filter, last)] }, !isPublic(opts))
+}
+
 // --- Autocompletado -----------------------------------------------------------------------------
 async function autocomplete(ctx: Ctx): Promise<InteractionResponse> {
   const all = [...(ctx.i.data?.options ?? []), ...(ctx.i.data?.options ?? []).flatMap((o) => o.options ?? [])]
   const focused = all.find((o) => o.focused)
   let choices: { name: string; value: string }[] = []
-  if (focused?.name === 'pista') choices = trackChoices(str(focused.value))
-  if (focused?.name === 'sale' && ctx.i.channel_id) {
+  if (focused?.name === 'track') choices = trackChoices(str(focused.value))
+  if (focused?.name === 'out' && ctx.i.channel_id) {
     try {
       const { active, detail } = await requireEvent(ctx, false)
       const q = (str(focused.value) ?? '').toLowerCase()
@@ -333,14 +401,18 @@ export async function handleInteraction(i: Interaction, store: BotStore, options
 
     const name = i.data?.name
     const top = i.data?.options ?? []
-    if (name === 'evento') {
+    if (name === 'help') return reply({ embeds: [helpEmbed(ctx.lang, ctx.siteUrl)] }, optionsOf(top).public !== true)
+    if (name === 'stats') return await showStats(ctx, optionsOf(top))
+    if (name === 'track') return await showTrack(ctx, optionsOf(top))
+    if (name === 'compare') return await showCompare(ctx, optionsOf(top))
+    if (name === 'event') {
       const sub = top[0]
-      if (sub?.name === 'iniciar') return await startEvent(ctx, optionsOf(sub.options))
-      if (sub?.name === 'ver') return await showEvent(ctx)
-      if (sub?.name === 'finalizar') return await askFinish(ctx)
+      if (sub?.name === 'start') return await startEvent(ctx, optionsOf(sub.options))
+      if (sub?.name === 'show') return await showEvent(ctx)
+      if (sub?.name === 'finish') return await askFinish(ctx)
     }
-    if (name === 'carrera') return await saveRace(ctx, optionsOf(top), false)
-    if (name === 'corregir') return await saveRace(ctx, optionsOf(top), true)
+    if (name === 'race') return await saveRace(ctx, optionsOf(top), false)
+    if (name === 'fix') return await saveRace(ctx, optionsOf(top), true)
     if (name === 'sub') return await substitute(ctx, optionsOf(top))
     throw new UserError('unknownCommand')
   } catch (error) {

@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { EventDetail, EventPlayer, EventRace, GameEvent } from '../events'
 import { sanitizeEventDetail } from '../eventSanitize.js'
+import { fetchTimeline } from '../timelineQuery.js'
 import type { BotStore, TeamRef } from './bot.js'
 
 /**
@@ -109,5 +110,12 @@ export function supabaseBotStore(db: SupabaseClient): BotStore {
       }),
 
     finishEvent: (actor, eventId) => rpc<void>('bot_finish_event', { actor, target: eventId }),
+
+    timeline: (profileId) => fetchTimeline(db, profileId),
+
+    async profileName(profileId) {
+      const row = check(await db.from('profiles').select('username').eq('id', profileId).maybeSingle()) as { username: string } | null
+      return row?.username ?? profileId
+    },
   }
 }
