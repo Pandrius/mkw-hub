@@ -234,14 +234,13 @@ export const COMMANDS = [
   {
     ...base,
     name: 'last',
-    ...d('Your last verified Lounge events (or another player’s)', 'Tus últimos eventos de Lounge verificados (o los de otro jugador)'),
+    ...d('Your last Lounge events, straight from the Lounge (or another player’s)', 'Tus últimos eventos del Lounge, sacados del propio Lounge (o los de otro jugador)'),
     options: [
       {
         name: 'count',
-        ...d('How many events (default 5, max 15)', 'Cuántos eventos (por defecto 5, máximo 15)'),
+        ...d('How many events (default 5, no limit)', 'Cuántos eventos (por defecto 5, sin límite)'),
         type: 4,
         min_value: 1,
-        max_value: 15,
       },
       playerOption,
       {

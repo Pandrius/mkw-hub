@@ -385,39 +385,44 @@ describe('/delete', () => {
 
 describe('/last', () => {
   const ev = (n: number): LastSummary['events'][number] => ({
-    eventId: 'e' + n,
+    changeId: n,
     date: `2026-11-${String(n).padStart(2, '0')}T20:00:00Z`,
     tier: 'SQ',
-    positions: Array.from({ length: 12 }, (_, i) => i + 1),
     score: 90,
-    table: { delta: 12, newMmr: 8002, rank: 1, tier: 'SQ' },
+    rank: 1,
+    delta: 12,
+    newMmr: 8002,
+    partnerScores: [70],
+    positions: null,
   })
   const SUMMARY_LAST: LastSummary = { name: 'Peckmat', mmr: 8002, total: 9, events: [ev(9), ev(8), ev(7), ev(6), ev(5), ev(4), ev(3)] }
   const last = (options: CommandOption[] = []) => command('last', options)
   const imageOf = (res: unknown) => new URL((res as { data: { embeds: { image: { url: string } }[] } }).data.embeds[0].image.url)
 
-  it('por defecto manda los 5 últimos eventos de Lounge verificados como tarjeta', async () => {
+  it('por defecto manda las 5 últimas mesas del Lounge como tarjeta', async () => {
     const { store } = memoryStore(undefined, undefined, undefined, undefined, { 'profile-1': SUMMARY_LAST })
     const res = await handleInteraction(last(), store, SITE)
-    expect(res).toMatchObject({ data: { embeds: [{ title: 'Peckmat · Last events', description: 'Showing 5 of 9 verified Lounge events' }] } })
+    expect(res).toMatchObject({ data: { embeds: [{ title: 'Peckmat · Last events', description: 'Showing 5 of 9 Lounge tables' }] } })
     const image = imageOf(res)
     expect(image.origin + image.pathname).toBe('https://mkw-hub.vercel.app/api/table')
     expect(Object.fromEntries(image.searchParams)).toMatchObject({ kind: 'last', p: 'profile-1', count: '5', design: 'official', lang: 'en' })
   })
 
-  it('count elige cuántos y no pasa de 15; design elige el diseño', async () => {
+  it('count elige cuántos, sin tope; design elige el diseño', async () => {
     const { store } = memoryStore(undefined, undefined, undefined, undefined, { 'profile-1': SUMMARY_LAST })
     const two = await handleInteraction(last([{ name: 'count', type: 4, value: 2 }, opt('design', 'neon')]), store, SITE)
-    expect(two).toMatchObject({ data: { embeds: [{ description: 'Showing 2 of 9 verified Lounge events' }] } })
+    expect(two).toMatchObject({ data: { embeds: [{ description: 'Showing 2 of 9 Lounge tables' }] } })
     expect(imageOf(two).searchParams.get('count')).toBe('2')
     expect(imageOf(two).searchParams.get('design')).toBe('neon')
-    const many = await handleInteraction(last([{ name: 'count', type: 4, value: 99 }]), store, SITE)
-    expect(imageOf(many).searchParams.get('count')).toBe('15')
+    // Sin límite: 100 se pide tal cual (y se enseñan las que haya)
+    const many = await handleInteraction(last([{ name: 'count', type: 4, value: 100 }]), store, SITE)
+    expect(imageOf(many).searchParams.get('count')).toBe('100')
+    expect(many).toMatchObject({ data: { embeds: [{ description: 'Showing 7 of 9 Lounge tables' }] } })
   })
 
-  it('sin eventos de Lounge verificados avisa en vez de mandar una imagen vacía', async () => {
+  it('sin mesas del Lounge avisa en vez de mandar una imagen vacía', async () => {
     const { store } = memoryStore()
     const none = await handleInteraction(last(), store, SITE)
-    expect(none).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining('todavía no tiene eventos de Lounge verificados') } })
+    expect(none).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining('todavía no tiene mesas del Lounge') } })
   })
 })

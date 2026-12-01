@@ -68,11 +68,11 @@ export function loungeEmbed(summary: LoungeSummary, o: LoungeEmbedOptions): Embe
 
 // --- /last ---------------------------------------------------------------------------------------
 
-/** Textos de la tarjeta de los últimos eventos en el idioma elegido */
+/** Textos de la tarjeta de las últimas mesas del Lounge en el idioma elegido */
 export function lastCardLabels(lang: BotLang, summary: Pick<LastSummary, 'events' | 'total'>): LastCardLabels {
   return {
     title: msg(lang, 'cardLast'),
-    verified: msg(lang, 'cardVerifiedLounge'),
+    subtitle: msg(lang, 'cardLoungeSubtitle'),
     shown: msg(lang, 'cardShown', { n: summary.events.length, total: summary.total }),
     date: msg(lang, 'colDate'),
     tier: msg(lang, 'colTier'),
@@ -81,6 +81,7 @@ export function lastCardLabels(lang: BotLang, summary: Pick<LastSummary, 'events
     change: msg(lang, 'colChange'),
     mmr: msg(lang, 'colMmr'),
     races: msg(lang, 'colRaces'),
+    partners: msg(lang, 'colPartners'),
   }
 }
 
@@ -93,7 +94,7 @@ export type LastEmbedOptions = {
   version: string
 }
 
-/** El mensaje con la tarjeta de los últimos eventos de Lounge verificados */
+/** El mensaje con la tarjeta de las últimas mesas del Lounge */
 export function lastEmbed(summary: LastSummary, o: LastEmbedOptions): Embed {
   const params = new URLSearchParams({ kind: 'last', p: o.profileId, count: String(o.count), design: o.design ?? DEFAULT_CARD_DESIGN, lang: o.lang, v: o.version })
   return {

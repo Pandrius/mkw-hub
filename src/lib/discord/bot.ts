@@ -2,7 +2,7 @@ import { getTrack } from '../../data/tracks.js'
 import { normalize } from '../teamRank.js'
 import type { EventDetail, EventKind } from '../events'
 import type { TimedResult } from '../form'
-import { DEFAULT_LAST, MAX_LAST, type LastSummary } from '../loungeLast.js'
+import { DEFAULT_LAST, type LastSummary } from '../loungeLast.js'
 import { lastEmbed, loungeEmbed, type LoungeSummary } from './loungeView.js'
 import { langFromLocale, msg, type BotLang, type BotMessageKey } from './messages.js'
 import {
@@ -415,10 +415,11 @@ async function showStats(ctx: Ctx, opts: Record<string, unknown>): Promise<Inter
   return reply({ embeds: [statsEmbed(subject.name, rows, ctx.lang, ctx.siteUrl, filter, last)] })
 }
 
-/** /last: los últimos eventos de Lounge verificados, como tarjeta. Lo de wars y eventos sin verificar llegará con otros parámetros. */
+/** /last: las últimas mesas del Lounge (de su API, no hace falta haberlas apuntado en la web), como tarjeta. Lo de wars y eventos sin verificar llegará con otros parámetros. */
 async function showLast(ctx: Ctx, opts: Record<string, unknown>): Promise<InteractionResponse> {
   const subject = await subjectOf(ctx, opts)
-  const count = Math.min(MAX_LAST, Math.max(1, int(opts.count) ?? DEFAULT_LAST))
+  // Sin tope: se enseñan tantas como pida (y como tenga)
+  const count = Math.max(1, int(opts.count) ?? DEFAULT_LAST)
   const summary = await ctx.store.lastLoungeEvents(subject.profileId, count)
   if (summary.events.length === 0) throw new UserError('noLastEvents', { name: summary.name || subject.name })
   return reply({

@@ -1,7 +1,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { buildLastEvents, drawLastCard, type LastCardLabels, type LastSummary, type LoungeTableInfo, type RawLastEvent } from './loungeLast'
+import type { LoungeChange } from './lounge'
+import { buildLastEvents, COMPACT_FROM, drawLastCard, hubPositions, type LastCardLabels, type LastSummary, type RawHubEvent } from './loungeLast'
 import { renderCanvasPng, type FontReader } from './tableImageServer'
 import { parseDesign } from './warDesign'
 
@@ -11,76 +12,99 @@ const readFont: FontReader = async (file) => {
   return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer
 }
 
-/** Evento de Lounge del jugador (event_players.id = 7) con las posiciones indicadas, una por carrera */
-const event = (id: string, createdAt: string, positions: number[], over: Partial<RawLastEvent> = {}): RawLastEvent => ({
-  id,
-  kind: 'lounge',
-  created_at: createdAt,
-  played_on: null,
-  lounge_change_id: null,
-  lounge_tier: null,
-  event_players: [{ id: 7, profile_id: 'p' }],
-  event_races: positions.map((position, i) => ({ race_no: i + 1, is_section: false, race_results: [{ player_id: 7, position }, { player_id: 8, position: 12 }] })),
+const change = (n: number, over: Partial<LoungeChange> = {}): LoungeChange => ({
+  changeId: n,
+  season: 3,
+  time: new Date(Date.UTC(2026, 9, 1) + n * 3_600_000 * 6).toISOString(),
+  newMmr: 6000 + n * 10,
+  delta: n % 2 ? 12 : -9,
+  reason: 'Table',
+  score: 80 + (n % 20),
+  partnerScores: [70, 64],
+  partnerIds: [1, 2],
+  partnerMmrs: [],
+  partnerNames: [],
+  rank: 1 + (n % 4),
+  tier: n % 3 ? 'B' : 'SQ',
+  numTeams: 4,
+  numPlayers: 12,
   ...over,
 })
 
-const tables = new Map<number, LoungeTableInfo>([[100, { delta: 15, newMmr: 8002, rank: 2, tier: 'SQ' }]])
-const ALL_FIRST = Array.from({ length: 12 }, () => 1)
-
 describe('buildLastEvents', () => {
-  it('solo cuenta los eventos de Lounge verificados, los más recientes primero', () => {
-    const rows = [
-      event('old', '2026-10-01T20:00:00Z', ALL_FIRST, { lounge_change_id: 100 }),
-      event('unverified', '2026-11-05T20:00:00Z', ALL_FIRST),
-      event('new', '2026-11-01T20:00:00Z', ALL_FIRST, { lounge_change_id: 100 }),
-      event('war', '2026-11-09T20:00:00Z', ALL_FIRST, { kind: 'war', lounge_table_id: 5 }),
-    ]
-    const { events, total } = buildLastEvents(rows, tables, 10)
-    expect(events.map((e) => e.eventId)).toEqual(['new', 'old'])
-    expect(total).toBe(2)
-  })
-
-  it('suma los puntos, guarda la posición de cada carrera y enlaza la mesa oficial', () => {
-    const positions = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
-    const { events } = buildLastEvents([event('e', '2026-11-01T20:00:00Z', positions, { lounge_change_id: 100 })], tables, 5)
-    expect(events[0].positions).toEqual(positions)
-    // 15+12+10+9+8+7+6+5+4+3+2+1
-    expect(events[0].score).toBe(82)
-    expect(events[0].table).toEqual({ delta: 15, newMmr: 8002, rank: 2, tier: 'SQ' })
-    expect(events[0].tier).toBe('SQ')
-  })
-
-  it('un evento avalado por un perfil de confianza cuenta aunque no tenga mesa del Lounge', () => {
-    const { events, total } = buildLastEvents([event('t', '2026-11-01T20:00:00Z', ALL_FIRST, { trusted: true, lounge_tier: 'B' })], tables, 5)
-    expect(total).toBe(1)
-    expect(events[0].table).toBeNull()
-    expect(events[0].tier).toBe('B')
-  })
-
-  it('count limita los eventos mostrados pero total cuenta todos', () => {
-    const rows = ['a', 'b', 'c'].map((id, i) => event(id, `2026-11-0${i + 1}T20:00:00Z`, ALL_FIRST, { trusted: true }))
-    const { events, total } = buildLastEvents(rows, tables, 2)
-    expect(events.map((e) => e.eventId)).toEqual(['c', 'b'])
+  it('saca las mesas del Lounge, las más recientes primero, sin hacer falta que estén apuntadas en la web', () => {
+    const { events, total } = buildLastEvents([change(1), change(3), change(2)], new Map(), 10)
+    expect(events.map((e) => e.changeId)).toEqual([3, 2, 1])
     expect(total).toBe(3)
+    expect(events[0]).toMatchObject({ tier: 'SQ', delta: 12, newMmr: 6030, partnerScores: [70, 64], positions: null })
   })
 
-  it('una carrera sin resultado del jugador queda en null', () => {
-    const row = event('e', '2026-11-01T20:00:00Z', [3], { trusted: true })
-    row.event_races.push({ race_no: 2, is_section: false, race_results: [{ player_id: 8, position: 4 }] })
-    const { events } = buildLastEvents([row], tables, 5)
-    expect(events[0].positions.slice(0, 3)).toEqual([3, null, null])
+  it('solo cuentan las mesas: los bonus y las penalizaciones no salen', () => {
+    const { events, total } = buildLastEvents([change(1), change(2, { reason: 'Bonus' }), change(3, { reason: 'Strike' })], new Map(), 10)
+    expect(events.map((e) => e.changeId)).toEqual([1])
+    expect(total).toBe(1)
+  })
+
+  it('count no tiene tope: se enseñan todas las que pida, y como mucho las que haya', () => {
+    const all = Array.from({ length: 250 }, (_, i) => change(i + 1))
+    expect(buildLastEvents(all, new Map(), 100).events).toHaveLength(100)
+    expect(buildLastEvents(all, new Map(), 1000)).toMatchObject({ total: 250, events: expect.any(Array) })
+    expect(buildLastEvents(all, new Map(), 1000).events).toHaveLength(250)
+    expect(buildLastEvents(all, new Map(), 0).events).toHaveLength(1)
+  })
+
+  it('añade las posiciones de cada carrera si el evento está apuntado y enlazado con la mesa', () => {
+    const positions = new Map([[2, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]]])
+    const { events } = buildLastEvents([change(1), change(2)], positions, 5)
+    expect(events.find((e) => e.changeId === 2)?.positions).toHaveLength(12)
+    expect(events.find((e) => e.changeId === 1)?.positions).toBeNull()
   })
 })
 
-describe('tarjeta de los últimos eventos', () => {
-  const labels: LastCardLabels = { title: 'Last events', verified: 'Verified Lounge', shown: '2 of 2', date: 'Date', tier: 'Tier', score: 'Score', place: 'Place', change: 'MMR ±', mmr: 'MMR', races: 'Races' }
+describe('hubPositions', () => {
+  const event = (changeId: number | null, positions: number[]): RawHubEvent => ({
+    lounge_change_id: changeId,
+    event_players: [{ id: 7, profile_id: 'p' }],
+    event_races: positions.map((position, i) => ({ race_no: i + 1, race_results: [{ player_id: 7, position }, { player_id: 8, position: 12 }] })),
+  })
 
-  it.each(['official', 'asphalt'])('dibuja un PNG de 2400 px de ancho con el diseño %s', async (preset) => {
-    const rows = [event('a', '2026-11-02T20:00:00Z', ALL_FIRST, { lounge_change_id: 100 }), event('b', '2026-11-01T20:00:00Z', [3, 5, 8, 9, 12, 1, 2, 4, 6, 7, 10, 11], { trusted: true })]
-    const { events, total } = buildLastEvents(rows, tables, 5)
+  it('recoge la posición del jugador en cada carrera por la mesa enlazada', () => {
+    const map = hubPositions([event(10, [3, 5, 1])])
+    expect(map.get(10)?.slice(0, 4)).toEqual([3, 5, 1, null])
+    expect(map.get(10)).toHaveLength(12)
+  })
+
+  it('ignora los eventos que no están enlazados con una mesa', () => {
+    expect(hubPositions([event(null, [1, 2])]).size).toBe(0)
+  })
+})
+
+describe('tarjeta de las últimas mesas', () => {
+  const labels: LastCardLabels = { title: 'Last events', subtitle: 'Lounge tables', shown: '', date: 'Date', tier: 'Tier', score: 'Score', place: 'Place', change: 'MMR ±', mmr: 'MMR', races: 'Races', partners: 'Partners' }
+  const render = async (n: number, preset = 'official') => {
+    const { events, total } = buildLastEvents(
+      Array.from({ length: n }, (_, i) => change(i + 1)),
+      new Map([[n, [3, 5, 8, 9, 12, 1, 2, 4, 6, 7, 10, 11]]]),
+      n,
+    )
     const summary: LastSummary = { name: 'ηβ Peckmat', mmr: 8002, total, events }
     const png = await renderCanvasPng(readFont, () => drawLastCard(summary, labels, parseDesign({ preset, colors: {}, photo: null })))
-    expect([...png!.subarray(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47])
-    expect(png!.readUInt32BE(16)).toBe(2400)
+    return { png: png!, width: png!.readUInt32BE(16), height: png!.readUInt32BE(20) }
+  }
+
+  it.each(['official', 'asphalt'])('dibuja un PNG de 2400 px de ancho con el diseño %s', async (preset) => {
+    const { png, width } = await render(6, preset)
+    expect([...png.subarray(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47])
+    expect(width).toBe(2400)
   }, 30_000)
+
+  it('con muchas mesas pasa a filas compactas y la imagen no pasa de 8000 px de alto', async () => {
+    expect(COMPACT_FROM).toBeLessThan(100)
+    for (const n of [100, 300]) {
+      const { height } = await render(n)
+      expect(height, `${n} mesas`).toBeLessThanOrEqual(8000)
+    }
+    // 100 mesas se leen bien: sigue a buena resolución (más de 1500 px de ancho)
+    expect((await render(100)).width).toBeGreaterThan(1500)
+  }, 60_000)
 })

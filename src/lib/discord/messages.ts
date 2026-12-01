@@ -132,7 +132,8 @@ const es = {
   cardMax: 'máx.',
   loungeSummaryLine: '{mmr} MMR · {tables} mesas · {winRate}% victorias',
   cardLast: 'Últimos eventos',
-  cardVerifiedLounge: 'Lounge verificados',
+  cardLoungeSubtitle: 'Mesas del Lounge',
+  colPartners: 'Compañeros',
   cardShown: '{n} de {total}',
   colDate: 'Fecha',
   colTier: 'Tier',
@@ -141,8 +142,8 @@ const es = {
   colChange: 'MMR ±',
   colMmr: 'MMR',
   colRaces: 'Carreras',
-  noLastEvents: '{name} todavía no tiene eventos de Lounge verificados.',
-  lastDescription: 'Mostrando {n} de {total} eventos de Lounge verificados',
+  noLastEvents: '{name} todavía no tiene mesas del Lounge en MKW Hub (se enlaza con una cuenta de Discord verificada en el Lounge).',
+  lastDescription: 'Mostrando {n} de {total} mesas del Lounge',
 }
 
 type Messages = Record<keyof typeof es, string>
@@ -274,7 +275,8 @@ const en: Messages = {
   cardMax: 'max',
   loungeSummaryLine: '{mmr} MMR · {tables} tables · {winRate}% wins',
   cardLast: 'Last events',
-  cardVerifiedLounge: 'Verified Lounge',
+  cardLoungeSubtitle: 'Lounge tables',
+  colPartners: 'Partners',
   cardShown: '{n} of {total}',
   colDate: 'Date',
   colTier: 'Tier',
@@ -283,8 +285,8 @@ const en: Messages = {
   colChange: 'MMR ±',
   colMmr: 'MMR',
   colRaces: 'Races',
-  noLastEvents: '{name} has no verified Lounge events yet.',
-  lastDescription: 'Showing {n} of {total} verified Lounge events',
+  noLastEvents: '{name} has no Lounge tables on MKW Hub yet (it links with a Discord account verified in the Lounge).',
+  lastDescription: 'Showing {n} of {total} Lounge tables',
 }
 
 export type BotLang = 'es' | 'en'

@@ -1,7 +1,7 @@
 /**
  * Respuesta HTTP con una tarjeta de estadísticas de un jugador como imagen PNG, para el bot de Discord. La sirve api/table.ts:
  *   /api/table?kind=lounge&p=<id del perfil>[&season=N][&design=official][&lang=es|en][&v=<versión>]   estadísticas del Lounge (/stats)
- *   /api/table?kind=last&p=<id del perfil>[&count=N][&design=…][&lang=…][&v=…]                          últimos eventos de Lounge (/last)
+ *   /api/table?kind=last&p=<id del perfil>[&count=N][&design=…][&lang=…][&v=…]                          últimas mesas del Lounge (/last)
  * (en el plan Hobby de Vercel solo caben 12 funciones, así que comparte la de las tablas). Dibuja con el mismo motor y los mismos
  * diseños que las tablas. Lee de la base de datos lo mismo que ya enseña la web; `v` solo sirve para que Discord no reutilice una imagen
  * guardada de antes. Sus imports llevan .js por las funciones de Vercel.
@@ -10,7 +10,7 @@ import { createClient } from '@supabase/supabase-js'
 import { lastCardLabels, loungeCardLabels } from './discord/loungeView.js'
 import { supabaseBotStore } from './discord/store.js'
 import { drawLoungeCard } from './loungeCard.js'
-import { DEFAULT_LAST, drawLastCard, MAX_LAST } from './loungeLast.js'
+import { DEFAULT_LAST, drawLastCard } from './loungeLast.js'
 import { fontReader } from './serverFonts.js'
 import { renderCanvasPng } from './tableImageServer.js'
 import { parseDesign, PRESET_IDS } from './warDesign.js'
@@ -20,7 +20,7 @@ const DEFAULT_DESIGN = 'official'
 
 const intParam = (url: URL, name: string): number | undefined => {
   const raw = url.searchParams.get(name)
-  return raw !== null && /^\d{1,3}$/.test(raw) ? Number(raw) : undefined
+  return raw !== null && /^\d{1,5}$/.test(raw) ? Number(raw) : undefined
 }
 
 export async function statsCardResponse(url: URL): Promise<Response> {
@@ -42,7 +42,7 @@ export async function statsCardResponse(url: URL): Promise<Response> {
     const read = fontReader(url.origin)
     let png: Buffer | null
     if (kind === 'last') {
-      const count = Math.min(MAX_LAST, Math.max(1, intParam(url, 'count') ?? DEFAULT_LAST))
+      const count = Math.max(1, intParam(url, 'count') ?? DEFAULT_LAST)
       const summary = await store.lastLoungeEvents(profileId, count)
       png = summary.events.length === 0 ? null : await renderCanvasPng(read, () => drawLastCard(summary, lastCardLabels(lang, summary), design))
     } else {
