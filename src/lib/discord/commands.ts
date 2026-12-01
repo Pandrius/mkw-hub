@@ -185,8 +185,92 @@ export const COMMANDS = [
   {
     ...base,
     name: 'stats',
-    ...d('Your stats (or another player’s): average position, points, best and worst tracks', 'Tus estadísticas (o las de otro jugador): posición media, puntos, mejores y peores pistas'),
-    options: [eventsOption, typeOption, playerOption],
+    ...d(
+      'Your stats (or another player’s): Lounge (MMR, avg, P.avg…) by default, or by tracks',
+      'Tus estadísticas (o las de otro jugador): Lounge (MMR, media, P.avg…) por defecto, o por pistas',
+    ),
+    options: [
+      {
+        name: 'mode',
+        ...d('What to show (default: Lounge)', 'Qué mostrar (por defecto, Lounge)'),
+        type: 3,
+        choices: [
+          { name: 'Lounge (MMR, avg, P.avg…)', value: 'lounge', name_localizations: { 'es-ES': 'Lounge (MMR, media, P.avg…)', 'es-419': 'Lounge (MMR, media, P.avg…)' } },
+          { name: 'Tracks', value: 'tracks', name_localizations: { 'es-ES': 'Pistas', 'es-419': 'Pistas' } },
+        ],
+      },
+      playerOption,
+      {
+        name: 'season',
+        ...d('Lounge: season (default: current, 0 = all)', 'Lounge: temporada (por defecto, la actual; 0 = todas)'),
+        type: 4,
+        min_value: 0,
+        max_value: 99,
+      },
+      typeOption,
+      eventsOption,
+    ],
+  },
+  {
+    ...base,
+    name: 'table',
+    ...d(
+      'Make a war table: team (tag and logo come from MKW Hub) and each player with their points',
+      'Crea la tabla de una war: equipo (tag y logo salen de MKW Hub) y cada jugador con sus puntos',
+    ),
+    options: [
+      {
+        name: 'players',
+        ...d('Your team: "name points" separated by commas, e.g. Peckmat 85, Bob 70', 'Tu equipo: «nombre puntos» separados por comas, p. ej. Peckmat 85, Bob 70'),
+        type: 3,
+        required: true,
+        max_length: 600,
+      },
+      {
+        name: 'team',
+        ...d('Your team (name or tag; default: your first MKW Hub team)', 'Tu equipo (nombre o tag; por defecto, tu primer equipo de MKW Hub)'),
+        type: 3,
+        autocomplete: true,
+        max_length: 60,
+      },
+      {
+        name: 'opponent',
+        ...d('Opponent team (name or tag)', 'Equipo rival (nombre o tag)'),
+        type: 3,
+        autocomplete: true,
+        max_length: 60,
+      },
+      {
+        name: 'opponent_players',
+        ...d('Opponent: "name points" separated by commas', 'Rival: «nombre puntos» separados por comas'),
+        type: 3,
+        max_length: 600,
+      },
+      {
+        name: 'title',
+        ...d('Title of the table (default: TAG vs TAG)', 'Título de la tabla (por defecto, TAG vs TAG)'),
+        type: 3,
+        max_length: 60,
+      },
+    ],
+  },
+  {
+    ...base,
+    name: 'delete',
+    ...d('Delete a race or the whole event of this channel (asks for confirmation)', 'Borra una carrera o todo el evento de este canal (pide confirmación)'),
+    options: [
+      {
+        type: 1,
+        name: 'race',
+        ...d('Delete one race of the open event', 'Borra una carrera del evento abierto'),
+        options: [{ name: 'number', ...d('Race number (1-12)', 'Número de la carrera (1-12)'), type: 4, required: true, min_value: 1, max_value: 12 }],
+      },
+      {
+        type: 1,
+        name: 'event',
+        ...d('Delete this channel’s event with all its races', 'Borra el evento de este canal con todas sus carreras'),
+      },
+    ],
   },
   {
     ...base,

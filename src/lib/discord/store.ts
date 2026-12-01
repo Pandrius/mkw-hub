@@ -1,8 +1,58 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { EventDetail, EventPlayer, EventRace, GameEvent } from '../events'
 import { sanitizeEventDetail } from '../eventSanitize.js'
+import type { LoungeChange } from '../lounge.js'
 import { fetchTimeline } from '../timelineQuery.js'
 import type { BotStore, TeamRef } from './bot.js'
+
+type TeamRow = { id: number; name: string; tag: string; logo_url: string | null }
+const toTeamRef = (t: TeamRow): TeamRef => ({ id: t.id, name: t.name, tag: t.tag, logoUrl: t.logo_url })
+
+type LoungeAccountRow = {
+  name: string
+  season: number
+  mmr: number | null
+  max_mmr: number | null
+  overall_rank: number | null
+  total_players: number | null
+  rank_name: string | null
+}
+
+type LoungeChangeRow = {
+  change_id: number
+  season: number
+  time: string
+  new_mmr: number
+  delta: number
+  reason: string
+  score: number | null
+  partner_scores: number[] | null
+  partner_ids: number[] | null
+  partner_mmrs: (number | null)[] | null
+  partner_names: (string | null)[] | null
+  rank: number | null
+  tier: string | null
+  num_teams: number | null
+  num_players: number | null
+}
+
+const toLoungeChange = (c: LoungeChangeRow): LoungeChange => ({
+  changeId: c.change_id,
+  season: c.season,
+  time: c.time,
+  newMmr: c.new_mmr,
+  delta: c.delta,
+  reason: c.reason,
+  score: c.score,
+  partnerScores: c.partner_scores ?? [],
+  partnerIds: c.partner_ids ?? [],
+  partnerMmrs: c.partner_mmrs ?? [],
+  partnerNames: c.partner_names ?? [],
+  rank: c.rank,
+  tier: c.tier,
+  numTeams: c.num_teams,
+  numPlayers: c.num_players,
+})
 
 /**
  * BotStore sobre Supabase con la clave secreta (service_role).
@@ -70,15 +120,48 @@ export function supabaseBotStore(db: SupabaseClient): BotStore {
 
     async teamsOf(profileId) {
       const rows = check(
-        await db.from('team_members').select('teams(id, name, tag)').eq('profile_id', profileId),
-      ) as unknown as { teams: TeamRef | TeamRef[] | null }[]
-      return rows.flatMap((r) => (Array.isArray(r.teams) ? r.teams : r.teams ? [r.teams] : []))
+        await db.from('team_members').select('teams(id, name, tag, logo_url)').eq('profile_id', profileId),
+      ) as unknown as { teams: TeamRow | TeamRow[] | null }[]
+      return rows.flatMap((r) => (Array.isArray(r.teams) ? r.teams : r.teams ? [r.teams] : [])).map(toTeamRef)
     },
 
     async teamsByTag(tag) {
       // ilike sin comodines = igual sin distinguir mayúsculas (se escapan % y _)
       const pattern = tag.replace(/[\\%_]/g, (c) => `\\${c}`)
-      return check(await db.from('teams').select('id, name, tag').ilike('tag', pattern).limit(5)) as TeamRef[]
+      return (check(await db.from('teams').select('id, name, tag, logo_url').ilike('tag', pattern).limit(5)) as TeamRow[]).map(toTeamRef)
+    },
+
+    async searchTeams(query) {
+      // En el filtro .or() las comas y paréntesis separan condiciones: se quitan, igual que los comodines de ilike
+      const safe = query.replace(/[,()\\%_*"']/g, ' ').replace(/\s+/g, ' ').trim()
+      if (!safe) return []
+      const rows = check(await db.from('teams').select('id, name, tag, logo_url').or(`name.ilike.%${safe}%,tag.ilike.%${safe}%`).order('name').limit(25)) as TeamRow[]
+      return rows.map(toTeamRef)
+    },
+
+    async teamById(id) {
+      const row = check(await db.from('teams').select('id, name, tag, logo_url').eq('id', id).maybeSingle()) as TeamRow | null
+      return row ? toTeamRef(row) : null
+    },
+
+    // Mismas tablas que getLoungeData() de src/lib/loungeApi.ts (que usa el cliente del navegador)
+    async lounge(profileId) {
+      const [acc, ch] = await Promise.all([
+        db.from('lounge_players').select('name, season, mmr, max_mmr, overall_rank, total_players, rank_name').eq('profile_id', profileId).maybeSingle(),
+        db.from('lounge_changes').select('*').eq('profile_id', profileId).order('time').limit(5000),
+      ])
+      const a = check(acc) as LoungeAccountRow | null
+      if (!a) return null
+      return {
+        name: a.name,
+        season: a.season,
+        mmr: a.mmr,
+        maxMmr: a.max_mmr,
+        overallRank: a.overall_rank,
+        totalPlayers: a.total_players,
+        rankName: a.rank_name,
+        changes: (check(ch) as LoungeChangeRow[]).map(toLoungeChange),
+      }
     },
 
     canEdit: (actor, eventId) => rpc<boolean>('bot_can_edit_event', { actor, target: eventId }),
@@ -110,6 +193,10 @@ export function supabaseBotStore(db: SupabaseClient): BotStore {
       }),
 
     finishEvent: (actor, eventId) => rpc<void>('bot_finish_event', { actor, target: eventId }),
+
+    deleteRace: (actor, eventId, raceNo) => rpc<void>('bot_delete_race', { actor, target: eventId, race_no: raceNo }),
+
+    deleteEvent: (actor, eventId) => rpc<void>('bot_delete_event', { actor, target: eventId }),
 
     timeline: (profileId) => fetchTimeline(db, profileId),
 

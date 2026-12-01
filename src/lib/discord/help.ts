@@ -20,9 +20,9 @@ const COLOR_HELP = 0xffd500
 
 /** A qué bloque del /help pertenece cada comando */
 const GROUPS = {
-  record: ['event', 'race', 'fix', 'sub'],
+  record: ['event', 'race', 'fix', 'sub', 'delete'],
   stats: ['stats', 'track', 'compare'],
-  other: ['help'],
+  other: ['table', 'help'],
 } as const
 
 const text = (o: OptionDef, lang: BotLang) => (lang === 'es' ? (o.description_localizations?.['es-ES'] ?? o.description) : o.description)

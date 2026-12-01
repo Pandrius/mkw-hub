@@ -1,5 +1,7 @@
+import { getTrack } from '../../data/tracks.js'
 import type { EventDetail, EventKind } from '../events'
 import type { TimedResult } from '../form'
+import { loungeEmbed, type LoungeSummary } from './loungeView.js'
 import { langFromLocale, msg, type BotLang, type BotMessageKey } from './messages.js'
 import {
   RACES_PER_EVENT,
@@ -18,6 +20,7 @@ import {
 import { helpEmbed } from './help.js'
 import { scoreboardEmbed } from './render.js'
 import { asFilter, compareEmbed, selectTimeline, statsEmbed, trackEmbed } from './statsView.js'
+import { parseTablePlayers, tableEmbed, type TableTeamInput } from './tableView.js'
 import {
   EPHEMERAL,
   InteractionType,
@@ -37,7 +40,7 @@ import {
  * lleva en su canal y cualquiera con permiso puede registrar carreras sin indicar el evento.
  */
 
-export type TeamRef = { id: number; name: string; tag: string }
+export type TeamRef = { id: number; name: string; tag: string; /** Logo oficial en MKC (si lo tiene) */ logoUrl?: string | null }
 
 export type ActiveEvent = { eventId: string; lineup: number[] }
 
@@ -74,6 +77,13 @@ export interface BotStore {
     missingAway: number,
   ): Promise<void>
   finishEvent(actor: string, eventId: string): Promise<void>
+  deleteRace(actor: string, eventId: string, raceNo: number): Promise<void>
+  deleteEvent(actor: string, eventId: string): Promise<void>
+  /** Equipos de la web cuyo nombre o tag contiene el texto (para autocompletar y resolver /table) */
+  searchTeams(query: string): Promise<TeamRef[]>
+  teamById(id: number): Promise<TeamRef | null>
+  /** Cuenta del Lounge enlazada y su historial de MMR; null si no tiene el Lounge enlazado */
+  lounge(profileId: string): Promise<LoungeSummary | null>
   /** Todas las carreras de eventos finalizados de un perfil (para estadísticas) */
   timeline(profileId: string): Promise<TimedResult[]>
   /** Nombre de usuario del perfil en MKW Hub */
@@ -112,6 +122,7 @@ export function errorText(lang: BotLang, error: unknown): string {
   if (error instanceof UserError) return msg(lang, error.key, error.vars)
   const m = error instanceof Error ? error.message : String(error)
   if (/could not find the (function|table)|schema cache|does not exist/i.test(m)) return msg(lang, 'notConfigured')
+  if (/^forbidden: only the creator/i.test(m)) return msg(lang, 'deleteForbidden')
   if (/^forbidden/i.test(m)) return msg(lang, 'forbidden')
   if (/has no races/i.test(m)) return msg(lang, 'finishNoRaces')
   // Solo los errores pensados para el usuario ("invalid: …") se muestran tal cual; el resto, genérico
@@ -236,14 +247,68 @@ async function askFinish(ctx: Ctx): Promise<InteractionResponse> {
   })
 }
 
+/** Botones de confirmación: finish:<evento>, delrace:<evento>:<n>, delevent:<evento> y cancel:<evento> */
 async function onButton(ctx: Ctx): Promise<InteractionResponse> {
-  const [action, eventId] = (ctx.i.data?.custom_id ?? '').split(':')
-  if (action === 'cancel') return update({ content: msg(ctx.lang, 'finishCancelled') })
-  if (action !== 'finish' || !eventId) throw new UserError('unknownCommand')
-  const actor = await requireActor(ctx)
-  await ctx.store.finishEvent(actor, eventId)
-  const detail = await ctx.store.getEvent(eventId)
-  return update({ content: msg(ctx.lang, 'finished'), embeds: detail ? [boardFor(ctx, detail, [])] : [] })
+  const [action, eventId, extra] = (ctx.i.data?.custom_id ?? '').split(':')
+  if (action === 'cancel') return update({ content: msg(ctx.lang, 'cancelled') })
+  if (!eventId) throw new UserError('unknownCommand')
+
+  if (action === 'finish') {
+    const actor = await requireActor(ctx)
+    await ctx.store.finishEvent(actor, eventId)
+    const detail = await ctx.store.getEvent(eventId)
+    return update({ content: msg(ctx.lang, 'finished'), embeds: detail ? [boardFor(ctx, detail, [])] : [] })
+  }
+  if (action === 'delrace') {
+    const raceNo = Number(extra)
+    if (!Number.isInteger(raceNo)) throw new UserError('unknownCommand')
+    const actor = await requireActor(ctx)
+    await ctx.store.deleteRace(actor, eventId, raceNo)
+    const [active, detail] = await Promise.all([ctx.store.getActive(requireChannel(ctx)), ctx.store.getEvent(eventId)])
+    return update({
+      content: msg(ctx.lang, 'raceDeleted', { n: raceNo }),
+      embeds: detail ? [boardFor(ctx, detail, lineupPlayers(active?.eventId === eventId ? active.lineup : [], detail.players))] : [],
+    })
+  }
+  if (action === 'delevent') {
+    const actor = await requireActor(ctx)
+    await ctx.store.deleteEvent(actor, eventId)
+    return update({ content: msg(ctx.lang, 'eventDeleted'), embeds: [] })
+  }
+  throw new UserError('unknownCommand')
+}
+
+const confirmButtons = (ctx: Ctx, yesLabel: string, yesId: string, cancelId: string) => [
+  {
+    type: 1 as const,
+    components: [
+      { type: 2 as const, style: 4, label: yesLabel, custom_id: yesId },
+      { type: 2 as const, style: 2, label: msg(ctx.lang, 'finishNo'), custom_id: cancelId },
+    ],
+  },
+]
+
+// --- /delete race y /delete event (con confirmación por botones) ------------------------------
+async function askDeleteRace(ctx: Ctx, opts: Record<string, unknown>): Promise<InteractionResponse> {
+  const [actor, { detail }] = await Promise.all([requireActor(ctx), requireEvent(ctx, true)])
+  const n = int(opts.number) ?? 0
+  const race = detail.races.find((r) => r.race_no === n)
+  if (!race) throw new UserError('deleteRaceNone', { n })
+  if (!(await ctx.store.canEdit(actor, detail.event.id))) throw new UserError('forbidden')
+  const track = getTrack(race.track_id)
+  return reply({
+    content: msg(ctx.lang, 'deleteRaceConfirm', { n, track: track?.abbr ?? race.track_id }),
+    components: confirmButtons(ctx, msg(ctx.lang, 'deleteRaceYes'), `delrace:${detail.event.id}:${n}`, `cancel:${detail.event.id}`),
+  })
+}
+
+async function askDeleteEvent(ctx: Ctx): Promise<InteractionResponse> {
+  await requireActor(ctx)
+  const { detail } = await requireEvent(ctx, false)
+  return reply({
+    content: msg(ctx.lang, 'deleteEventConfirm', { races: detail.races.length }),
+    components: confirmButtons(ctx, msg(ctx.lang, 'deleteEventYes'), `delevent:${detail.event.id}`, `cancel:${detail.event.id}`),
+  })
 }
 
 // --- /race y /fix -----------------------------------------------------------------------
@@ -323,6 +388,14 @@ async function subjectOf(ctx: Ctx, opts: Record<string, unknown>): Promise<{ pro
 
 async function showStats(ctx: Ctx, opts: Record<string, unknown>): Promise<InteractionResponse> {
   const subject = await subjectOf(ctx, opts)
+  // Por defecto, las estadísticas del Lounge (MMR, media, P.avg…); con mode=tracks, las de las pistas
+  if (opts.mode !== 'tracks') {
+    const lounge = await ctx.store.lounge(subject.profileId)
+    if (!lounge) throw new UserError('noLounge', { name: subject.name })
+    const embed = loungeEmbed(lounge, int(opts.season), ctx.lang, ctx.siteUrl)
+    if (!embed) throw new UserError('loungeNoTables', { name: lounge.name })
+    return reply({ embeds: [embed] })
+  }
   const filter = asFilter(opts.type)
   const last = int(opts.events)
   const rows = selectTimeline(await ctx.store.timeline(subject.profileId), filter, last)
@@ -360,11 +433,79 @@ async function showCompare(ctx: Ctx, opts: Record<string, unknown>): Promise<Int
   return reply({ embeds: [compareEmbed({ name: myName, rows: a }, { name: other.name, rows: b }, ctx.lang, ctx.siteUrl, filter, last)] })
 }
 
+// --- /table ---------------------------------------------------------------------------------------
+type ResolvedTeam = { tag: string; name: string; logoUrl: string | null }
+
+const fromTeamRef = (t: TeamRef): ResolvedTeam => ({ tag: t.tag, name: t.name, logoUrl: t.logoUrl ?? null })
+
+/**
+ * Equipo de la web a partir de lo escrito: el elegido en el autocompletado (team:<id>), o el único equipo cuyo tag o nombre
+ * coincide. Si no es ninguno, se usa el texto tal cual como tag (equipo o sub-equipo sin registrar).
+ */
+async function resolveTeam(ctx: Ctx, raw: string | undefined): Promise<ResolvedTeam | null> {
+  const text = raw?.trim()
+  if (!text) return null
+  const byId = /^team:(\d+)$/.exec(text)
+  if (byId) {
+    const team = await ctx.store.teamById(Number(byId[1]))
+    if (team) return fromTeamRef(team)
+  }
+  const lower = text.toLowerCase()
+  const found = await ctx.store.searchTeams(text)
+  const exact = found.filter((t) => t.tag.toLowerCase() === lower || t.name.toLowerCase() === lower)
+  const pick = exact.length === 1 ? exact[0] : exact.length === 0 && found.length === 1 ? found[0] : null
+  return pick ? fromTeamRef(pick) : { tag: text.slice(0, 12), name: '', logoUrl: null }
+}
+
+async function makeTable(ctx: Ctx, opts: Record<string, unknown>): Promise<InteractionResponse> {
+  const homePlayers = parseTablePlayers(str(opts.players))
+  if (isParseError(homePlayers)) throw new UserError(homePlayers.error, homePlayers.vars)
+  if (homePlayers.length === 0) throw new UserError('tableNoPlayers')
+  const awayPlayers = parseTablePlayers(str(opts.opponent_players))
+  if (isParseError(awayPlayers)) throw new UserError(awayPlayers.error, awayPlayers.vars)
+
+  let home = await resolveTeam(ctx, str(opts.team))
+  if (!home) {
+    // Sin indicar equipo: el primero de quien escribe el comando (no hace falta tener cuenta si se indica uno)
+    const id = discordUserId(ctx.i)
+    const actor = id ? await ctx.store.profileForDiscord(id) : null
+    const mine = actor ? await ctx.store.teamsOf(actor) : []
+    if (mine.length === 0) throw new UserError('tableNeedsTeam')
+    home = fromTeamRef(mine[0])
+  }
+  const away = (await resolveTeam(ctx, str(opts.opponent))) ?? { tag: '', name: '', logoUrl: null }
+
+  const teamInput = (t: ResolvedTeam, players: TableTeamInput['players']): TableTeamInput => ({ ...t, players })
+  const embed = tableEmbed(
+    { title: str(opts.title)?.trim() ?? '', home: teamInput(home, homePlayers), away: teamInput(away, awayPlayers) },
+    ctx.lang,
+    ctx.siteUrl,
+  )
+  if (isParseError(embed)) throw new UserError(embed.error, embed.vars)
+  return reply({ embeds: [embed] })
+}
+
 // --- Autocompletado -----------------------------------------------------------------------------
 async function autocomplete(ctx: Ctx): Promise<InteractionResponse> {
   const all = [...(ctx.i.data?.options ?? []), ...(ctx.i.data?.options ?? []).flatMap((o) => o.options ?? [])]
   const focused = all.find((o) => o.focused)
   let choices: { name: string; value: string }[] = []
+  if ((focused?.name === 'team' || focused?.name === 'opponent') && ctx.i.data?.name === 'table') {
+    try {
+      const q = (str(focused.value) ?? '').trim()
+      let teams: TeamRef[] = []
+      if (q) teams = await ctx.store.searchTeams(q)
+      else {
+        // Sin escribir nada: los equipos de quien escribe
+        const id = discordUserId(ctx.i)
+        const actor = id ? await ctx.store.profileForDiscord(id) : null
+        teams = actor ? await ctx.store.teamsOf(actor) : []
+      }
+      choices = teams.map((t) => ({ name: `${t.name} [${t.tag}]`.slice(0, 100), value: `team:${t.id}` }))
+    } catch {
+      choices = []
+    }
+  }
   if (focused?.name === 'track') choices = trackChoices(str(focused.value))
   if (focused?.name === 'out' && ctx.i.channel_id) {
     try {
@@ -403,11 +544,17 @@ export async function handleInteraction(i: Interaction, store: BotStore, options
     if (name === 'stats') return await showStats(ctx, optionsOf(top))
     if (name === 'track') return await showTrack(ctx, optionsOf(top))
     if (name === 'compare') return await showCompare(ctx, optionsOf(top))
+    if (name === 'table') return await makeTable(ctx, optionsOf(top))
     if (name === 'event') {
       const sub = top[0]
       if (sub?.name === 'start') return await startEvent(ctx, optionsOf(sub.options))
       if (sub?.name === 'show') return await showEvent(ctx)
       if (sub?.name === 'finish') return await askFinish(ctx)
+    }
+    if (name === 'delete') {
+      const sub = top[0]
+      if (sub?.name === 'race') return await askDeleteRace(ctx, optionsOf(sub.options))
+      if (sub?.name === 'event') return await askDeleteEvent(ctx)
     }
     if (name === 'race') return await saveRace(ctx, optionsOf(top), false)
     if (name === 'fix') return await saveRace(ctx, optionsOf(top), true)

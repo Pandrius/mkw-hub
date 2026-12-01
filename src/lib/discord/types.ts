@@ -65,7 +65,10 @@ export type Embed = {
   url?: string
   color?: number
   fields?: EmbedField[]
-  footer?: { text: string }
+  footer?: { text: string; icon_url?: string }
+  author?: { name: string; icon_url?: string; url?: string }
+  thumbnail?: { url: string }
+  image?: { url: string }
 }
 
 export type Button = { type: 2; style: number; label: string; custom_id: string }

@@ -83,7 +83,7 @@ describe('definición de comandos', () => {
   })
 
   it('el catálogo incluye lo esperado y las opciones obligatorias van antes que las opcionales', () => {
-    expect(COMMANDS.map((c) => c.name)).toEqual(['help', 'event', 'race', 'fix', 'sub', 'stats', 'track', 'compare'])
+    expect(COMMANDS.map((c) => c.name)).toEqual(['help', 'event', 'race', 'fix', 'sub', 'stats', 'table', 'delete', 'track', 'compare'])
     for (const c of COMMANDS as unknown as Def[]) {
       const flags = (c.options ?? []).filter((o) => o.type !== 1).map((o) => Boolean(o.required))
       expect(flags, c.name).toEqual([...flags].sort((a, b) => Number(b) - Number(a)))
@@ -94,7 +94,7 @@ describe('definición de comandos', () => {
     for (const lang of ['en', 'es'] as const) {
       const e = helpEmbed(lang, 'https://x.test')
       const text = (e.fields ?? []).map((f) => f.value).join('\n')
-      for (const must of ['/help', '/event start', '/event show', '/event finish', '/race', '/fix', '/sub', '/stats', '/track', '/compare']) {
+      for (const must of ['/help', '/event start', '/event show', '/event finish', '/race', '/fix', '/sub', '/stats', '/track', '/compare', '/table', '/delete race', '/delete event']) {
         expect(text, `${lang} ${must}`).toContain(must)
       }
       for (const f of e.fields ?? []) expect(f.value.length).toBeLessThan(1000)
@@ -120,7 +120,7 @@ describe('comandos de estadísticas', () => {
   const opt = (name: string, value: string | number | boolean, type = 3): CommandOption => ({ name, type, value })
 
   it('las respuestas las ve todo el canal (sin flag efímero); solo los errores son privados', async () => {
-    for (const [name, options] of [['help', []], ['stats', []], ['track', [opt('track', 'rr')]], ['compare', [opt('player', '222', 6)]]] as const) {
+    for (const [name, options] of [['help', []], ['stats', [opt('mode', 'tracks')]], ['track', [opt('track', 'rr')]], ['compare', [opt('player', '222', 6)]]] as const) {
       const res = await handleInteraction(call(name, [...options]), store(), SITE)
       expect((res as { data: { flags?: number } }).data.flags, name).toBeUndefined()
       expect(res).toMatchObject({ data: { embeds: [expect.anything()] } })
@@ -132,12 +132,12 @@ describe('comandos de estadísticas', () => {
   })
 
   it('/stats con los últimos N eventos y filtro', async () => {
-    const res = await handleInteraction(call('stats', [opt('events', 1, 4), opt('type', 'war')]), store(), SITE)
+    const res = await handleInteraction(call('stats', [opt('mode', 'tracks'), opt('events', 1, 4), opt('type', 'war')]), store(), SITE)
     expect(res).toMatchObject({ data: { embeds: [{ title: 'Ana · stats', description: expect.stringContaining('Last 1 events · War') }] } })
   })
 
   it('/stats de otra persona y /track', async () => {
-    const other = await handleInteraction(call('stats', [opt('player', '222', 6)]), store(), SITE)
+    const other = await handleInteraction(call('stats', [opt('mode', 'tracks'), opt('player', '222', 6)]), store(), SITE)
     expect(other).toMatchObject({ data: { embeds: [{ title: 'Bob · stats' }] } })
     const track = await handleInteraction(call('track', [opt('track', 'rr')]), store(), SITE)
     expect(track).toMatchObject({ data: { embeds: [{ title: expect.stringContaining('RR') }] } })
@@ -153,7 +153,7 @@ describe('comandos de estadísticas', () => {
   })
 
   it('sin datos o sin cuenta vinculada: mensajes efímeros', async () => {
-    const none = await handleInteraction(call('stats', [opt('type', 'sq')]), store(), SITE)
+    const none = await handleInteraction(call('stats', [opt('mode', 'tracks'), opt('type', 'sq')]), store(), SITE)
     expect(none).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining('no races') } })
     const noTrack = await handleInteraction(call('track', [opt('track', 'CC')]), store(), SITE)
     expect(noTrack).toMatchObject({ data: { content: expect.stringContaining('no races on CC') } })

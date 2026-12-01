@@ -1,11 +1,23 @@
 import { describe, expect, it } from 'vitest'
 import type { EventDetail, EventPlayer, EventRace } from '../events'
 import type { TimedResult } from '../form'
-import { handleInteraction, type ActiveEvent, type BotStore, type CreateEventArgs } from './bot'
+import type { LoungeChange } from '../lounge'
+import { handleInteraction, type ActiveEvent, type BotStore, type CreateEventArgs, type TeamRef } from './bot'
+import type { LoungeSummary } from './loungeView'
 import { EPHEMERAL, InteractionType, ResponseType, type CommandOption, type Interaction } from './types'
 
 /** BotStore en memoria: lo justo para recorrer una war completa sin base de datos */
-function memoryStore(linked: Record<string, string> = { '111': 'profile-1' }, timelines: Record<string, TimedResult[]> = {}, names: Record<string, string> = {}) {
+const TEAMS: TeamRef[] = [
+  { id: 10, name: 'MKW Hub', tag: 'MKH', logoUrl: 'https://www.mkcentral.com/logo/10.png' },
+  { id: 20, name: 'Alphabet', tag: 'ABC', logoUrl: null },
+]
+
+function memoryStore(
+  linked: Record<string, string> = { '111': 'profile-1' },
+  timelines: Record<string, TimedResult[]> = {},
+  names: Record<string, string> = {},
+  lounges: Record<string, LoungeSummary> = {},
+) {
   const active = new Map<string, ActiveEvent>()
   const events = new Map<string, EventDetail>()
   let nextPlayer = 1
@@ -17,8 +29,22 @@ function memoryStore(linked: Record<string, string> = { '111': 'profile-1' }, ti
     setActive: async (channel, a) => void active.set(channel, a),
     setLineup: async (channel, lineup) => void active.set(channel, { ...active.get(channel)!, lineup }),
     getEvent: async (id) => structuredClone(events.get(id) ?? null),
-    teamsOf: async () => [{ id: 10, name: 'MKW Hub', tag: 'MKH' }],
+    teamsOf: async () => [TEAMS[0]],
     teamsByTag: async (tag) => (tag.toLowerCase() === 'abc' ? [{ id: 20, name: 'Alphabet', tag: 'ABC' }] : []),
+    searchTeams: async (q) => TEAMS.filter((t) => `${t.name} ${t.tag}`.toLowerCase().includes(q.toLowerCase())),
+    teamById: async (id) => TEAMS.find((t) => t.id === id) ?? null,
+    lounge: async (profileId) => lounges[profileId] ?? null,
+    async deleteRace(actor, id, raceNo) {
+      const ev = events.get(id)!
+      if (ev.event.created_by !== actor || ev.event.status !== 'open') throw new Error('forbidden: event is closed or not yours')
+      ev.races = ev.races.filter((r) => r.race_no !== raceNo)
+    },
+    async deleteEvent(actor, id) {
+      const ev = events.get(id)!
+      if (ev.event.created_by !== actor || ev.event.status !== 'open') throw new Error('forbidden: only the creator (while open) or an admin can delete it')
+      events.delete(id)
+      for (const [channel, a] of active) if (a.eventId === id) active.delete(channel)
+    },
     canEdit: async (actor, id) => events.get(id)?.event.created_by === actor && events.get(id)?.event.status === 'open',
     async createEvent(actor, a: CreateEventArgs) {
       const id = `ev-${events.size + 1}`
@@ -154,5 +180,163 @@ describe('handleInteraction', () => {
       SITE,
     )
     expect(res).toMatchObject({ type: ResponseType.AutocompleteResult, data: { choices: [{ value: 'rDKP' }, { value: 'rDKP2' }] } })
+  })
+})
+
+const change = (n: number, over: Partial<LoungeChange> = {}): LoungeChange => ({
+  changeId: n,
+  season: 3,
+  time: `2026-10-${String(n + 1).padStart(2, '0')}T20:00:00Z`,
+  newMmr: 5000 + n * 10,
+  delta: 10,
+  reason: 'Table',
+  score: 80,
+  partnerScores: [70],
+  partnerIds: [900 + n],
+  partnerMmrs: [4900],
+  partnerNames: ['Partner'],
+  rank: 1,
+  tier: 'B',
+  numTeams: 6,
+  numPlayers: 12,
+  ...over,
+})
+
+const SUMMARY: LoungeSummary = {
+  name: 'Peckmat',
+  season: 3,
+  mmr: 5050,
+  maxMmr: 5050,
+  overallRank: 120,
+  totalPlayers: 4000,
+  rankName: 'Gold',
+  changes: [change(1), change(2), change(3, { tier: 'SQ', score: 90, partnerScores: [60] }), change(4, { season: 2 })],
+}
+
+describe('/stats', () => {
+  const stats = (options: CommandOption[] = []) => command('stats', options)
+
+  it('por defecto enseña el Lounge, con P.avg con y sin SQ', async () => {
+    const { store } = memoryStore(undefined, undefined, undefined, { 'profile-1': SUMMARY })
+    const res = await handleInteraction(stats(), store, SITE)
+    expect(res).toMatchObject({ data: { embeds: [{ title: 'Peckmat · Lounge', description: 'Temporada 3' }] } })
+    const text = JSON.stringify(res)
+    expect(text).toContain('P.avg')
+    expect(text).toContain('Sin SQ')
+    expect(text).toContain('SQ')
+    // La temporada 2 no cuenta salvo que se pida (0 = todas)
+    const all = await handleInteraction(stats([{ name: 'season', type: 4, value: 0 }]), store, SITE)
+    expect(all).toMatchObject({ data: { embeds: [{ description: 'Todas las temporadas' }] } })
+  })
+
+  it('sin Lounge enlazado avisa, y mode=tracks usa las pistas', async () => {
+    const { store } = memoryStore()
+    const none = await handleInteraction(stats(), store, SITE)
+    expect(none).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining('Lounge enlazado') } })
+    const tracks = await handleInteraction(stats([opt('mode', 'tracks')]), store, SITE)
+    expect(tracks).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining('no tiene carreras') } })
+  })
+})
+
+describe('/table', () => {
+  it('hace la tabla con el tag y el logo del equipo, y el enlace al editor', async () => {
+    const { store } = memoryStore()
+    const res = await handleInteraction(
+      command('table', [opt('players', 'Peckmat 85, Bob = 70'), opt('opponent', 'abc'), opt('opponent_players', 'X 15+12+10, Y 50')]),
+      store,
+      SITE,
+    )
+    expect(res).toMatchObject({
+      data: {
+        embeds: [
+          {
+            title: 'MKH vs ABC',
+            description: expect.stringContaining('**MKH** 155 – 87 **ABC**  (+68)'),
+            image: { url: expect.stringContaining('https://mkw-hub.vercel.app/api/og?kind=table&d=') },
+            author: { name: 'MKH · MKW Hub', icon_url: expect.stringContaining('/api/logo?u=') },
+            footer: { text: 'ABC · Alphabet' },
+          },
+        ],
+      },
+    })
+  })
+
+  it('acepta el equipo elegido en el autocompletado y textos libres como tag', async () => {
+    const { store } = memoryStore()
+    const res = await handleInteraction(command('table', [opt('players', 'A 10'), opt('team', 'team:20'), opt('opponent', 'RKL-2')]), store, SITE)
+    expect(res).toMatchObject({ data: { embeds: [{ title: 'ABC vs RKL-2', author: { name: 'ABC · Alphabet' } }] } })
+  })
+
+  it('avisa si un jugador no tiene puntos o no hay equipo', async () => {
+    const { store } = memoryStore()
+    const bad = await handleInteraction(command('table', [opt('players', 'Peckmat 85, Bob')]), store, SITE)
+    expect(bad).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining('«Bob»') } })
+    const noTeam = await handleInteraction(command('table', [opt('players', 'A 10')], '222'), store, SITE)
+    expect(noTeam).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining('Indica tu equipo') } })
+  })
+
+  it('autocompleta equipos por nombre o tag, y los tuyos si no escribes nada', async () => {
+    const { store } = memoryStore()
+    const ask = (value: string) =>
+      handleInteraction({ type: InteractionType.Autocomplete, member: { user: { id: '111' } }, data: { name: 'table', options: [{ name: 'team', type: 3, value, focused: true }] } }, store, SITE)
+    expect(await ask('alpha')).toMatchObject({ data: { choices: [{ name: 'Alphabet [ABC]', value: 'team:20' }] } })
+    expect(await ask('')).toMatchObject({ data: { choices: [{ value: 'team:10' }] } })
+  })
+})
+
+describe('/delete', () => {
+  const press = (customId: string, user = '111'): Interaction => ({
+    type: InteractionType.MessageComponent,
+    channel_id: '999',
+    locale: 'es-ES',
+    member: { user: { id: user } },
+    data: { custom_id: customId },
+  })
+  const del = (sub: string, options: CommandOption[] = []) => command('delete', [{ name: sub, type: 1, options }])
+
+  async function warWithRaces() {
+    const ctx = memoryStore()
+    await handleInteraction(event('start', [opt('kind', 'war'), opt('players', PLAYERS)]), ctx.store, SITE)
+    await handleInteraction(command('race', [opt('track', 'CC'), opt('positions', '1 2 3 4 5 6')]), ctx.store, SITE)
+    await handleInteraction(command('race', [opt('track', 'rDKP'), opt('positions', '1 2 3 4 5 6')]), ctx.store, SITE)
+    return ctx
+  }
+
+  it('borra una carrera tras confirmar', async () => {
+    const { store, events } = await warWithRaces()
+    const ask = await handleInteraction(del('race', [{ name: 'number', type: 4, value: 1 }]), store, SITE)
+    expect(ask).toMatchObject({ data: { content: expect.stringContaining('¿Borrar la carrera 1'), components: [{ components: [{ custom_id: 'delrace:ev-1:1' }, { custom_id: 'cancel:ev-1' }] }] } })
+    expect(events.get('ev-1')!.races).toHaveLength(2)
+
+    const done = await handleInteraction(press('delrace:ev-1:1'), store, SITE)
+    expect(done).toMatchObject({ type: ResponseType.UpdateMessage, data: { content: 'Carrera 1 borrada.' } })
+    expect(events.get('ev-1')!.races.map((r) => r.race_no)).toEqual([2])
+  })
+
+  it('cancelar no borra nada, y una carrera inexistente avisa', async () => {
+    const { store, events } = await warWithRaces()
+    const none = await handleInteraction(del('race', [{ name: 'number', type: 4, value: 9 }]), store, SITE)
+    expect(none).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining('no tiene la carrera 9') } })
+    const cancelled = await handleInteraction(press('cancel:ev-1'), store, SITE)
+    expect(cancelled).toMatchObject({ data: { content: 'Cancelado.' } })
+    expect(events.get('ev-1')!.races).toHaveLength(2)
+  })
+
+  it('borra el evento del canal y quita el evento activo', async () => {
+    const { store, events, active } = await warWithRaces()
+    const ask = await handleInteraction(del('event'), store, SITE)
+    expect(ask).toMatchObject({ data: { content: expect.stringContaining('2 carreras'), components: [{ components: [{ custom_id: 'delevent:ev-1' }, { custom_id: 'cancel:ev-1' }] }] } })
+    const done = await handleInteraction(press('delevent:ev-1'), store, SITE)
+    expect(done).toMatchObject({ data: { content: 'Evento borrado.' } })
+    expect(events.has('ev-1')).toBe(false)
+    expect(active.has('999')).toBe(false)
+  })
+
+  it('un evento finalizado solo lo borra un administrador', async () => {
+    const { store, events } = await warWithRaces()
+    events.get('ev-1')!.event.status = 'finished'
+    const res = await handleInteraction(press('delevent:ev-1'), store, SITE)
+    expect(res).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining('administrador') } })
+    expect(events.has('ev-1')).toBe(true)
   })
 })
