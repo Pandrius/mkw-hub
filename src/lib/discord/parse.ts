@@ -30,44 +30,43 @@ export function inGameName(entry: string): string {
 
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 
+/** Separa "nombre número nombre número" en parejas; `pending` son las palabras sueltas del final (un nombre a medias o sin número). */
+export function pairNamePositions(input: string): { pairs: { name: string; position: number }[]; pending: string; bad: string | null } {
+  const tokens = input.split(/[\s,;=:]+/).filter(Boolean)
+  const pairs: { name: string; position: number }[] = []
+  let words: string[] = []
+  for (const token of tokens) {
+    if (/^\d{1,2}$/.test(token)) {
+      if (words.length === 0) return { pairs, pending: '', bad: token }
+      pairs.push({ name: words.join(' '), position: Number(token) })
+      words = []
+    } else words.push(token)
+  }
+  return { pairs, pending: words.join(' '), bad: null }
+}
+
 /**
- * Posiciones de una carrera de war.
- *
- * - En orden de alineación: "1 3 5 7 9 11" (también con comas). `x` o `-` = ese jugador no corrió.
- * - Con nombres: "tortelini=1, Bob=3, …" (o "nombre: 1"); sirve para cualquier jugador del evento.
- *
- * Los ausentes del propio equipo se deducen (6 − resultados); los del rival vienen en `missingAway`.
+ * Posiciones de una carrera de war: cada jugador con su puesto, "nombre número nombre número"
+ * (p. ej. "Peckmat 1 Bob 5 Carl 9"; también vale "Peckmat=1, Bob=5"). Quien no sale en la lista no corrió:
+ * los ausentes del propio equipo se deducen (6 − resultados); los del rival vienen en `missingAway`.
  */
-export function parseWarPositions(
-  input: string,
-  lineup: LineupPlayer[],
-  allPlayers: LineupPlayer[],
-  missingAway = 0,
-): ParsedRace | ParseError {
+export function parseWarPositions(input: string, allPlayers: LineupPlayer[], missingAway = 0): ParsedRace | ParseError {
   const text = input.trim()
   if (!text) return { error: 'posEmpty' }
 
+  const { pairs, pending, bad } = pairNamePositions(text)
+  if (bad) return { error: 'posBadToken', vars: { token: bad } }
+  if (pending) return { error: 'posNoNumber', vars: { name: pending } }
+  if (pairs.length === 0) return { error: 'posEmpty' }
+
   const results: ParsedRace['results'] = []
-  if (/[=:]/.test(text)) {
-    for (const part of text.split(/[,;\n]+/).map((s) => s.trim()).filter(Boolean)) {
-      const m = /^(.+?)\s*[=:]\s*(\S+)$/.exec(part)
-      if (!m) return { error: 'posBadToken', vars: { token: part } }
-      const player = allPlayers.find((p) => sameName(p.name, m[1]))
-      if (!player) return { error: 'posUnknownPlayer', vars: { name: m[1].trim() } }
-      if (results.some((r) => r.player_id === player.id)) return { error: 'posRepeatedPlayer', vars: { name: player.name } }
-      if (!/^\d{1,2}$/.test(m[2])) return { error: 'posBadToken', vars: { token: m[2] } }
-      results.push({ player_id: player.id, position: Number(m[2]) })
-    }
-    if (results.length > TEAM_SIZE) return { error: 'posCount', vars: { n: results.length, lineup: TEAM_SIZE } }
-  } else {
-    const tokens = text.split(/[\s,;]+/).filter(Boolean)
-    if (tokens.length !== lineup.length) return { error: 'posCount', vars: { n: tokens.length, lineup: lineup.length } }
-    for (const [i, token] of tokens.entries()) {
-      if (/^[xX-]$/.test(token)) continue
-      if (!/^\d{1,2}$/.test(token)) return { error: 'posBadToken', vars: { token } }
-      results.push({ player_id: lineup[i].id, position: Number(token) })
-    }
+  for (const { name, position } of pairs) {
+    const player = allPlayers.find((p) => sameName(p.name, name) || sameName(p.name, inGameName(name)))
+    if (!player) return { error: 'posUnknownPlayer', vars: { name } }
+    if (results.some((r) => r.player_id === player.id)) return { error: 'posRepeatedPlayer', vars: { name: player.name } }
+    results.push({ player_id: player.id, position })
   }
+  if (results.length > TEAM_SIZE) return { error: 'posCount', vars: { n: results.length, lineup: TEAM_SIZE } }
 
   const missingHome = TEAM_SIZE - results.length
   if (missingHome > MAX_MISSING) return { error: 'posMissing' }
@@ -81,6 +80,29 @@ export function parseWarPositions(
     seen.add(position)
   }
   return { results, missingHome }
+}
+
+/**
+ * Sugerencias para el parámetro de posiciones de una war: completan lo ya escrito con el siguiente jugador de la
+ * alineación (los que ya tienen puesto en el texto no se vuelven a sugerir). Cada sugerencia es el texto entero, porque
+ * Discord sustituye el campo completo. No sugiere nada mientras se está escribiendo un número.
+ */
+export function positionChoices(input: string | undefined, lineup: LineupPlayer[], limit = 25): { name: string; value: string }[] {
+  const text = input ?? ''
+  if (/\d$/.test(text)) return []
+  const { pairs, pending, bad } = pairNamePositions(text)
+  if (bad) return []
+  const taken = new Set(pairs.map((p) => p.name.toLowerCase()))
+  const prefix = pairs.map((p) => `${p.name} ${p.position}`).join(' ')
+  const q = pending.toLowerCase()
+  // Con el nombre ya completo y un espacio detrás, solo falta el número
+  if (q && /\s$/.test(text) && lineup.some((p) => sameName(p.name, pending))) return []
+  return lineup
+    .filter((p) => !taken.has(p.name.toLowerCase()) && p.name.toLowerCase().includes(q))
+    .map((p) => `${prefix}${prefix ? ' ' : ''}${p.name} `)
+    .filter((value) => value.length <= 100)
+    .slice(0, limit)
+    .map((value) => ({ name: value, value }))
 }
 
 /** Posición de un lounge: un único número del 1 al 24. */

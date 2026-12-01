@@ -8,6 +8,7 @@ import {
   parseLoungePosition,
   parsePlayerList,
   parseWarPositions,
+  positionChoices,
   trackChoices,
 } from './parse'
 
@@ -27,45 +28,81 @@ describe('parsePlayerList', () => {
 })
 
 describe('parseWarPositions', () => {
-  it('asigna las posiciones en orden de alineación', () => {
-    const r = parseWarPositions('1 3 5 7 9 11', lineup, all)
+  it('lee "nombre número nombre número"', () => {
+    const r = parseWarPositions('tortelini 1 Bob 3 Carl 5 Dan 7 Eve 9 Fay 11', all)
     expect(r).toEqual({
       missingHome: 0,
       results: [1, 3, 5, 7, 9, 11].map((position, i) => ({ player_id: i + 1, position })),
     })
   })
 
-  it('acepta comas y marca ausentes con x', () => {
-    const r = parseWarPositions('1,2, x, 4 6 8', lineup, all)
-    expect(r).toMatchObject({ missingHome: 1, results: [{ player_id: 1 }, { player_id: 2 }, { player_id: 4 }, { player_id: 5 }, { player_id: 6 }] })
-  })
-
-  it('acepta nombre=posición para cualquier jugador del evento', () => {
-    const r = parseWarPositions('Gus=2, tortelini: 1, bob=3, carl=4, dan=5, eve=6', lineup, all)
+  it('no distingue mayúsculas, acepta comas y = o :, y vale cualquier jugador del evento', () => {
+    const r = parseWarPositions('Gus=2, tortelini: 1, bob 3, CARL,4 dan 5 eve 6', all)
     expect(r).toMatchObject({ missingHome: 0 })
     expect(r).toHaveProperty('results', expect.arrayContaining([{ player_id: 7, position: 2 }, { player_id: 1, position: 1 }]))
     expect(r).toHaveProperty('results.length', 6)
   })
 
-  it('valida número de posiciones, rango, repetidas y ausentes', () => {
-    expect(parseWarPositions('', lineup, all)).toEqual({ error: 'posEmpty' })
-    expect(parseWarPositions('1 2 3', lineup, all)).toMatchObject({ error: 'posCount' })
-    expect(parseWarPositions('1 2 3 4 5 13', lineup, all)).toMatchObject({ error: 'posRange', vars: { pos: 13 } })
-    expect(parseWarPositions('1 1 3 4 5 6', lineup, all)).toMatchObject({ error: 'posRepeated', vars: { pos: 1 } })
-    expect(parseWarPositions('1 2 a 4 5 6', lineup, all)).toMatchObject({ error: 'posBadToken', vars: { token: 'a' } })
-    expect(parseWarPositions('1 x x x 5 6', lineup, all)).toEqual({ error: 'posMissing' })
-    expect(parseWarPositions('Zoe=1', lineup, all)).toMatchObject({ error: 'posUnknownPlayer' })
-    expect(parseWarPositions('Bob=1, bob=2', lineup, all)).toMatchObject({ error: 'posRepeatedPlayer' })
+  it('quien no sale en la lista cuenta como ausente', () => {
+    const r = parseWarPositions('tortelini 1 Bob 2 Dan 4 Eve 5 Fay 6', all)
+    expect(r).toMatchObject({ missingHome: 1 })
+    expect(parseWarPositions('tortelini 1 Bob 2 Dan 4 Eve 5', all)).toMatchObject({ missingHome: 2 })
+  })
+
+  it('valida lo escrito: vacío, solo números, nombre sin número, desconocidos, repetidos, rango y ausentes', () => {
+    expect(parseWarPositions('', all)).toEqual({ error: 'posEmpty' })
+    expect(parseWarPositions('1 3 5 7 9 11', all)).toMatchObject({ error: 'posBadToken', vars: { token: '1' } })
+    expect(parseWarPositions('tortelini 1 Bob', all)).toMatchObject({ error: 'posNoNumber', vars: { name: 'Bob' } })
+    expect(parseWarPositions('Zoe 1', all)).toMatchObject({ error: 'posUnknownPlayer', vars: { name: 'Zoe' } })
+    expect(parseWarPositions('Bob 1, bob 2', all)).toMatchObject({ error: 'posRepeatedPlayer' })
+    expect(parseWarPositions('Bob 13', all)).toMatchObject({ error: 'posMissing' })
+    expect(parseWarPositions('tortelini 1 Bob 2 Carl 3 Dan 4 Eve 5 Fay 13', all)).toMatchObject({ error: 'posRange', vars: { pos: 13 } })
+    expect(parseWarPositions('tortelini 1 Bob 1 Carl 3 Dan 4 Eve 5 Fay 6', all)).toMatchObject({ error: 'posRepeated', vars: { pos: 1 } })
+    expect(parseWarPositions('tortelini 1 Bob 2 Carl 3', all)).toEqual({ error: 'posMissing' })
+    expect(parseWarPositions('tortelini 1 Bob 2 Carl 3 Dan 4 Eve 5 Fay 6 Gus 7', all)).toMatchObject({ error: 'posCount' })
   })
 
   it('en carreras de 11 o 10 la posición máxima baja', () => {
     // Falta uno nuestro → 11 jugadores: el 12 ya no vale
-    expect(parseWarPositions('1 2 x 4 5 12', lineup, all)).toMatchObject({ error: 'posRange', vars: { racers: 11 } })
-    expect(parseWarPositions('1 2 x 4 5 11', lineup, all)).toMatchObject({ missingHome: 1 })
+    expect(parseWarPositions('tortelini 1 Bob 2 Dan 4 Eve 5 Fay 12', all)).toMatchObject({ error: 'posRange', vars: { racers: 11 } })
+    expect(parseWarPositions('tortelini 1 Bob 2 Dan 4 Eve 5 Fay 11', all)).toMatchObject({ missingHome: 1 })
     // Faltan dos del rival → 10 jugadores
-    expect(parseWarPositions('1 2 3 4 5 11', lineup, all, 2)).toMatchObject({ error: 'posRange', vars: { racers: 10 } })
+    expect(parseWarPositions('tortelini 1 Bob 2 Carl 3 Dan 4 Eve 5 Fay 11', all, 2)).toMatchObject({ error: 'posRange', vars: { racers: 10 } })
     // Uno nuestro y dos del rival: demasiados
-    expect(parseWarPositions('1 2 x 4 5 6', lineup, all, 2)).toEqual({ error: 'posTotalMissing' })
+    expect(parseWarPositions('tortelini 1 Bob 2 Dan 4 Eve 5 Fay 6', all, 2)).toEqual({ error: 'posTotalMissing' })
+  })
+})
+
+describe('positionChoices (buscador de nombres en /race)', () => {
+  const values = (input: string | undefined) => positionChoices(input, lineup).map((c) => c.value)
+
+  it('sin escribir nada sugiere a todos', () => {
+    expect(values('')).toEqual(lineup.map((p) => `${p.name} `))
+    expect(values(undefined)).toHaveLength(6)
+  })
+
+  it('filtra por lo que se escribe y completa el texto entero', () => {
+    expect(values('bo')).toEqual(['Bob '])
+    expect(values('tortelini 1 ca')).toEqual(['tortelini 1 Carl '])
+  })
+
+  it('no vuelve a sugerir a quien ya tiene puesto en la carrera', () => {
+    const out = values('tortelini 1 Bob 3 ')
+    expect(out).toHaveLength(4)
+    expect(out.join('|')).not.toMatch(/tortelini 1 Bob 3 (tortelini|Bob) /)
+    expect(values('tortelini 1 tor')).toEqual([])
+  })
+
+  it('no sugiere mientras se escribe un número ni cuando falta solo el número', () => {
+    expect(values('tortelini 1')).toEqual([])
+    expect(values('tortelini ')).toEqual([])
+    expect(values('1 2')).toEqual([])
+  })
+
+  it('los valores caben en los 100 caracteres de Discord', () => {
+    const long = ['A'.repeat(20), 'B'.repeat(20), 'C'.repeat(20), 'D'.repeat(20), 'E'.repeat(20), 'F'.repeat(20)].map((name, i) => ({ id: i + 1, name }))
+    const out = positionChoices(`${long[0].name} 1 ${long[1].name} 2 ${long[2].name} 3 ${long[3].name} 4 `, long)
+    expect(out.every((c) => c.value.length <= 100)).toBe(true)
   })
 })
 

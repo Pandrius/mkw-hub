@@ -88,9 +88,9 @@ function memoryStore(
       events.get(id)!.players.push(p)
       return p.id
     },
-    async saveRace(_actor, id, raceNo, trackId, results, missingHome, missingAway) {
+    async saveRace(_actor, id, raceNo, trackId, results, missingHome, missingAway, isSection) {
       const ev = events.get(id)!
-      const race: EventRace = { id: nextRace++, race_no: raceNo, track_id: trackId, missing_home: missingHome, missing_away: missingAway, race_results: results }
+      const race: EventRace = { id: nextRace++, race_no: raceNo, track_id: trackId, missing_home: missingHome, missing_away: missingAway, race_results: results, is_section: isSection }
       ev.races = [...ev.races.filter((r) => r.race_no !== raceNo), race].sort((a, b) => a.race_no - b.race_no)
     },
     timeline: async (profileId) => timelines[profileId] ?? [],
@@ -130,7 +130,7 @@ describe('handleInteraction', () => {
     const ev = events.get('ev-1')!
     expect(ev.event).toMatchObject({ team_tag: 'MKH', team_id: 10, opponent_tag: 'abc', opponent_team_id: 20 })
 
-    const race1 = await handleInteraction(command('race', [opt('track', 'rdkp'), opt('positions', '1 2 3 4 5 6')]), store, SITE)
+    const race1 = await handleInteraction(command('race', [opt('track', 'rdkp'), opt('positions', 'tortelini 1 Bob 2 Carl 3 Dan 4 Eve 5 Fay 6')]), store, SITE)
     expect(race1).toMatchObject({ data: { content: expect.stringContaining('Carrera 1 guardada') } })
     expect(race1).toMatchObject({ data: { embeds: [{ title: expect.stringContaining('MKH 61 – 21 abc (+40)') }] } })
 
@@ -138,15 +138,17 @@ describe('handleInteraction', () => {
     expect(sub).toMatchObject({ data: { content: 'Sustitución: sale Fay, entra Gus.' } })
 
     // Gus ocupa el hueco 6 de la alineación
-    await handleInteraction(command('race', [opt('track', 'CC'), opt('positions', '7 8 9 10 11 12')]), store, SITE)
+    await handleInteraction(command('race', [opt('track', 'CC'), opt('positions', 'tortelini 7 Bob 8 Carl 9 Dan 10 Eve 11 Gus 12')]), store, SITE)
     const gus = events.get('ev-1')!.players.find((p) => p.name === 'Gus')!
     expect(events.get('ev-1')!.races[1].race_results).toContainEqual({ player_id: gus.id, position: 12 })
 
-    const fix = await handleInteraction(command('fix', [{ ...opt('number', 2), type: 4 }, opt('track', 'CC'), opt('positions', '1 2 3 4 5 x')]), store, SITE)
+    const fix = await handleInteraction(command('fix', [{ ...opt('number', 2), type: 4 }, opt('track', 'CC'), opt('positions', 'tortelini 1 Bob 2 Carl 3 Dan 4 Eve 5')]), store, SITE)
     expect(fix).toMatchObject({ data: { content: expect.stringContaining('Carrera 2 corregida') } })
     expect(events.get('ev-1')!.races[1].missing_home).toBe(1)
 
     const ask = await handleInteraction(event('finish'), store, SITE)
+    // La confirmación lleva el resumen con los puntos de cada persona
+    expect(ask).toMatchObject({ data: { embeds: [{ title: expect.stringContaining('Resumen del evento'), fields: [{ value: expect.stringContaining('tortelini') }] }] } })
     expect(ask).toMatchObject({ data: { components: [{ components: [{ custom_id: 'finish:ev-1' }, { custom_id: 'cancel:ev-1' }] }] } })
     const done = await handleInteraction(
       { type: InteractionType.MessageComponent, channel_id: '999', member: { user: { id: '111' } }, data: { custom_id: 'finish:ev-1' } },
@@ -176,6 +178,47 @@ describe('handleInteraction', () => {
     expect(again).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining('Ya hay un evento abierto') } })
     const forced = await handleInteraction(event('start', [opt('kind', 'lounge'), opt('force', true)]), store, SITE)
     expect(forced).toMatchObject({ data: { content: expect.stringContaining('Lounge iniciada') } })
+  })
+
+  it('en un lounge el jugador es siempre quien lo apunta (no pide nombre)', async () => {
+    const { store, events } = memoryStore({ '111': 'prof-1' }, {}, { 'prof-1': 'Peckmat' })
+    await handleInteraction(event('start', [opt('kind', 'lounge'), opt('players', 'otro nombre')]), store, SITE)
+    expect(events.get('ev-1')!.players.map((p) => p.name)).toEqual(['Peckmat'])
+  })
+
+  it('las posiciones de una war llevan nombre y número; sin nombres da error', async () => {
+    const { store } = memoryStore()
+    await handleInteraction(event('start', [opt('kind', 'war'), opt('players', PLAYERS)]), store, SITE)
+    const bad = await handleInteraction(command('race', [opt('track', 'CC'), opt('positions', '1 2 3 4 5 6')]), store, SITE)
+    expect(bad).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining('no es una posición válida') } })
+    const noNumber = await handleInteraction(command('race', [opt('track', 'CC'), opt('positions', 'tortelini 1 Bob')]), store, SITE)
+    expect(noNumber).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining('Falta la posición de «Bob»') } })
+  })
+
+  it('marca una carrera como tramo y la corrección la conserva', async () => {
+    const { store, events } = memoryStore()
+    await handleInteraction(event('start', [opt('kind', 'war'), opt('players', PLAYERS)]), store, SITE)
+    const res = await handleInteraction(command('race', [opt('track', 'CC'), opt('positions', 'tortelini 1 Bob 2 Carl 3 Dan 4 Eve 5 Fay 6'), opt('section', true)]), store, SITE)
+    expect(res).toMatchObject({ data: { content: expect.stringContaining('tramo') } })
+    expect(events.get('ev-1')!.races[0].is_section).toBe(true)
+    const board = res as { data: { embeds: { fields: { value: string }[] }[] } }
+    expect(board.data.embeds[0].fields[0].value).toContain('CC*')
+    await handleInteraction(command('fix', [{ ...opt('number', 1), type: 4 }, opt('track', 'CC'), opt('positions', 'tortelini 2 Bob 1 Carl 3 Dan 4 Eve 5 Fay 6')]), store, SITE)
+    expect(events.get('ev-1')!.races[0].is_section).toBe(true)
+    await handleInteraction(command('fix', [{ ...opt('number', 1), type: 4 }, opt('track', 'CC'), opt('positions', 'tortelini 1 Bob 2 Carl 3 Dan 4 Eve 5 Fay 6'), opt('section', false)]), store, SITE)
+    expect(events.get('ev-1')!.races[0].is_section).toBe(false)
+  })
+
+  it('autocompleta los nombres de las posiciones sin repetir a quien ya tiene puesto', async () => {
+    const { store } = memoryStore()
+    await handleInteraction(event('start', [opt('kind', 'war'), opt('players', PLAYERS)]), store, SITE)
+    const ask = (value: string) =>
+      handleInteraction({ type: InteractionType.Autocomplete, channel_id: '999', data: { name: 'race', options: [{ name: 'positions', type: 3, value, focused: true }] } }, store, SITE)
+    const first = await ask('')
+    expect((first as { data: { choices: unknown[] } }).data.choices).toHaveLength(6)
+    const next = await ask('tortelini 1 Bob 2 ')
+    const values = (next as { data: { choices: { value: string }[] } }).data.choices.map((c) => c.value)
+    expect(values).toEqual(['tortelini 1 Bob 2 Carl ', 'tortelini 1 Bob 2 Dan ', 'tortelini 1 Bob 2 Eve ', 'tortelini 1 Bob 2 Fay '])
   })
 
   it('autocompleta pistas', async () => {
@@ -339,8 +382,8 @@ describe('/delete', () => {
   async function warWithRaces() {
     const ctx = memoryStore()
     await handleInteraction(event('start', [opt('kind', 'war'), opt('players', PLAYERS)]), ctx.store, SITE)
-    await handleInteraction(command('race', [opt('track', 'CC'), opt('positions', '1 2 3 4 5 6')]), ctx.store, SITE)
-    await handleInteraction(command('race', [opt('track', 'rDKP'), opt('positions', '1 2 3 4 5 6')]), ctx.store, SITE)
+    await handleInteraction(command('race', [opt('track', 'CC'), opt('positions', 'tortelini 1 Bob 2 Carl 3 Dan 4 Eve 5 Fay 6')]), ctx.store, SITE)
+    await handleInteraction(command('race', [opt('track', 'rDKP'), opt('positions', 'tortelini 1 Bob 2 Carl 3 Dan 4 Eve 5 Fay 6')]), ctx.store, SITE)
     return ctx
   }
 

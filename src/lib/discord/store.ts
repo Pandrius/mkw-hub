@@ -207,7 +207,7 @@ export function supabaseBotStore(db: SupabaseClient): BotStore {
 
     addPlayer: (actor, eventId, entry) => rpc<number>('bot_add_event_player', { actor, target: eventId, entry }),
 
-    saveRace: (actor, eventId, raceNo, trackId, results, missingHome, missingAway) =>
+    saveRace: (actor, eventId, raceNo, trackId, results, missingHome, missingAway, isSection) =>
       rpc<void>('bot_save_race', {
         actor,
         target: eventId,
@@ -216,6 +216,7 @@ export function supabaseBotStore(db: SupabaseClient): BotStore {
         results,
         missing_home: missingHome,
         missing_away: missingAway,
+        is_section: isSection,
       }),
 
     finishEvent: (actor, eventId) => rpc<void>('bot_finish_event', { actor, target: eventId }),

@@ -23,11 +23,18 @@ const trackOption = {
 const positionsOption = {
   name: 'positions',
   ...d(
-    'War: "1 3 5 7 9 11" in lineup order (x = absent) or "name=pos, …". Lounge: your position',
-    'War: "1 3 5 7 9 11" en orden de alineación (x = ausente) o "nombre=pos, …". Lounge: tu posición',
+    'War: each player and position, "name 1 name 5…" (leave out absent players). Lounge: your position',
+    'War: cada jugador con su posición, "nombre 1 nombre 5…" (omite a los ausentes). Lounge: tu posición',
   ),
   type: 3,
   required: true,
+  autocomplete: true,
+}
+
+const sectionOption = {
+  name: 'section',
+  ...d('Mark it as a section: it does not count in track stats', 'Márcala como tramo: no cuenta en las estadísticas de pista'),
+  type: 5,
 }
 
 const missingOpponentOption = {
@@ -121,8 +128,8 @@ export const COMMANDS = [
           {
             name: 'players',
             ...d(
-              'War: 6 comma-separated players (User = in-game name). Lounge: your name',
-              'War: 6 jugadores separados por comas (Usuario = nombre en el juego). Lounge: tu nombre',
+              'War only: 6 comma-separated players (User = in-game name). In a lounge you play yourself',
+              'Solo war: 6 jugadores separados por comas (Usuario = nombre en el juego). En un lounge juegas tú',
             ),
             type: 3,
           },
@@ -167,13 +174,13 @@ export const COMMANDS = [
     ...base,
     name: 'race',
     ...d('Record a race of this channel’s event', 'Registra una carrera del evento de este canal'),
-    options: [trackOption, positionsOption, raceNumberOption(false), missingOpponentOption],
+    options: [trackOption, positionsOption, raceNumberOption(false), missingOpponentOption, sectionOption],
   },
   {
     ...base,
     name: 'fix',
     ...d('Fix an already recorded race', 'Corrige una carrera ya registrada'),
-    options: [raceNumberOption(true), trackOption, positionsOption, missingOpponentOption],
+    options: [raceNumberOption(true), trackOption, positionsOption, missingOpponentOption, sectionOption],
   },
   {
     ...base,
@@ -228,7 +235,6 @@ export const COMMANDS = [
         choices: DESIGN_CHOICES,
       },
       typeOption,
-      eventsOption,
     ],
   },
   {

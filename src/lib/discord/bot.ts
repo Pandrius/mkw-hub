@@ -16,11 +16,12 @@ import {
   parseLoungePosition,
   parsePlayerList,
   parseWarPositions,
+  positionChoices,
   trackChoices,
   type LineupPlayer,
 } from './parse.js'
 import { helpEmbed } from './help.js'
-import { scoreboardEmbed } from './render.js'
+import { finishSummaryEmbed, scoreboardEmbed } from './render.js'
 import { asFilter, compareEmbed, selectTimeline, statsEmbed, trackEmbed } from './statsView.js'
 import { parseTablePlayers, tableEmbed, type TableTeamInput } from './tableView.js'
 import {
@@ -77,6 +78,7 @@ export interface BotStore {
     results: { player_id: number; position: number }[],
     missingHome: number,
     missingAway: number,
+    isSection: boolean,
   ): Promise<void>
   finishEvent(actor: string, eventId: string): Promise<void>
   deleteRace(actor: string, eventId: string, raceNo: number): Promise<void>
@@ -173,10 +175,13 @@ const boardFor = (ctx: Ctx, detail: EventDetail, lineup: LineupPlayer[]): Embed 
 async function startEvent(ctx: Ctx, opts: Record<string, unknown>): Promise<InteractionResponse> {
   const channel = requireChannel(ctx)
   const kind: EventKind = opts.kind === 'lounge' ? 'lounge' : 'war'
-  const players = parsePlayerList(str(opts.players))
-  if (kind === 'war' && players.length !== 6) throw new UserError('warNeedsSix', { n: players.length })
-
   const [actor, current] = await Promise.all([requireActor(ctx), ctx.store.getActive(channel)])
+  // En un lounge el jugador es siempre quien lo apunta; en una war, los 6 de `players`
+  const players =
+    kind === 'lounge'
+      ? [await ctx.store.profileName(actor).catch(() => ctx.i.member?.user.username ?? ctx.i.user?.username ?? '')]
+      : parsePlayerList(str(opts.players))
+  if (kind === 'war' && players.length !== 6) throw new UserError('warNeedsSix', { n: players.length })
   if (current && opts.force !== true) {
     const old = await ctx.store.getEvent(current.eventId)
     if (old?.event.status === 'open') throw new UserError('eventOpenHere')
@@ -239,6 +244,7 @@ async function askFinish(ctx: Ctx): Promise<InteractionResponse> {
   if (!(await ctx.store.canEdit(actor, detail.event.id))) throw new UserError('forbidden')
   return reply({
     content: msg(ctx.lang, 'finishConfirm'),
+    embeds: [finishSummaryEmbed(detail, ctx.lang, ctx.siteUrl)],
     components: [
       {
         type: 1,
@@ -331,15 +337,21 @@ async function saveRace(ctx: Ctx, opts: Record<string, unknown>, fix: boolean): 
   const lineup = lineupPlayers(active.lineup, detail.players)
   const positions = str(opts.positions) ?? ''
   const parsed = isWar
-    ? parseWarPositions(positions, lineup, detail.players, missingAway)
+    ? parseWarPositions(positions, detail.players, missingAway)
     : parseLoungePosition(positions, detail.players[0]?.id ?? 0)
   if (isParseError(parsed)) throw new UserError(parsed.error, parsed.vars)
 
-  const existed = detail.races.some((r) => r.race_no === raceNo)
-  await ctx.store.saveRace(actor, detail.event.id, raceNo, track.id, parsed.results, parsed.missingHome, missingAway)
+  const previous = detail.races.find((r) => r.race_no === raceNo)
+  const existed = Boolean(previous)
+  // Sin indicar `section`, una carrera corregida conserva si era tramo
+  const section = typeof opts.section === 'boolean' ? opts.section : (previous?.is_section ?? false)
+  await ctx.store.saveRace(actor, detail.event.id, raceNo, track.id, parsed.results, parsed.missingHome, missingAway, section)
   const updated = (await ctx.store.getEvent(detail.event.id)) ?? detail
   return reply({
-    content: msg(ctx.lang, fix || existed ? 'raceFixed' : 'raceSaved', { n: raceNo, track: `${track.abbr} · ${track.name}` }),
+    content:
+      msg(ctx.lang, fix || existed ? 'raceFixed' : 'raceSaved', { n: raceNo, track: `${track.abbr} · ${track.name}` }) +
+      (section ? `
+${msg(ctx.lang, 'sectionNote')}` : ''),
     embeds: [boardFor(ctx, updated, lineup)],
   })
 }
@@ -409,10 +421,9 @@ async function showStats(ctx: Ctx, opts: Record<string, unknown>): Promise<Inter
     return reply({ embeds: [embed] })
   }
   const filter = asFilter(opts.type)
-  const last = int(opts.events)
-  const rows = selectTimeline(await ctx.store.timeline(subject.profileId), filter, last)
+  const rows = selectTimeline(await ctx.store.timeline(subject.profileId), filter)
   if (rows.length === 0) throw new UserError('noStats', { name: subject.name })
-  return reply({ embeds: [statsEmbed(subject.name, rows, ctx.lang, ctx.siteUrl, filter, last)] })
+  return reply({ embeds: [statsEmbed(subject.name, rows, ctx.lang, ctx.siteUrl, filter)] })
 }
 
 /** /last: las últimas mesas del Lounge (de su API, no hace falta haberlas apuntado en la web), como tarjeta. Lo de wars y eventos sin verificar llegará con otros parámetros. */
@@ -524,6 +535,14 @@ async function autocomplete(ctx: Ctx): Promise<InteractionResponse> {
     }
   }
   if (focused?.name === 'track') choices = trackChoices(str(focused.value))
+  if (focused?.name === 'positions' && (ctx.i.data?.name === 'race' || ctx.i.data?.name === 'fix') && ctx.i.channel_id) {
+    try {
+      const { active, detail } = await requireEvent(ctx, false)
+      if (detail.event.kind === 'war') choices = positionChoices(str(focused.value), lineupPlayers(active.lineup, detail.players))
+    } catch {
+      choices = []
+    }
+  }
   if (focused?.name === 'out' && ctx.i.channel_id) {
     try {
       const { active, detail } = await requireEvent(ctx, false)

@@ -131,9 +131,9 @@ describe('comandos de estadísticas', () => {
     expect(await handleInteraction(call('help'), store(), SITE)).toMatchObject({ data: { embeds: [{ title: 'MKW Hub commands' }] } })
   })
 
-  it('/stats con los últimos N eventos y filtro', async () => {
-    const res = await handleInteraction(call('stats', [opt('mode', 'tracks'), opt('events', 1, 4), opt('type', 'war')]), store(), SITE)
-    expect(res).toMatchObject({ data: { embeds: [{ title: 'Ana · stats', description: expect.stringContaining('Last 1 events · War') }] } })
+  it('/stats de pistas con filtro', async () => {
+    const res = await handleInteraction(call('stats', [opt('mode', 'tracks'), opt('type', 'war')]), store(), SITE)
+    expect(res).toMatchObject({ data: { embeds: [{ title: 'Ana · stats', description: expect.stringContaining('All events · War') }] } })
   })
 
   it('/stats de otra persona y /track', async () => {

@@ -16,6 +16,8 @@ const URL_MAX = 2048
 
 const signed = (n: number) => (n > 0 ? `+${n}` : String(n))
 const trackLabel = (id: string) => getTrack(id)?.abbr ?? id
+/** Las carreras marcadas como tramo llevan un asterisco detrás de la pista */
+const raceLabel = (r: { track_id: string; is_section?: boolean }) => `${trackLabel(r.track_id)}${r.is_section ? '*' : ''}`
 /** Bloque de código monoespaciado; si no cabe, se quitan líneas del principio (las más antiguas) */
 const code = (lines: string[]) => {
   let shown = lines
@@ -47,7 +49,7 @@ function warEmbed(detail: EventDetail, lang: BotLang, siteUrl: string, lineup: L
       value: code(
         table.races.map(
           (r) =>
-            `${String(r.race.race_no).padStart(2)} ${trackLabel(r.race.track_id).padEnd(5)} ${String(r.home).padStart(2)}-${String(r.away).padStart(2)} ${signed(r.diff).padStart(4)} ${signed(r.runningDiff).padStart(5)}`,
+            `${String(r.race.race_no).padStart(2)} ${raceLabel(r.race).padEnd(5)} ${String(r.home).padStart(2)}-${String(r.away).padStart(2)} ${signed(r.diff).padStart(4)} ${signed(r.runningDiff).padStart(5)}`,
         ),
       ),
     })
@@ -109,7 +111,7 @@ function loungeEmbed(detail: EventDetail, lang: BotLang, siteUrl: string): Embed
           ? code(
               rows.map(
                 (r) =>
-                  `${String(r.race_no).padStart(2)} ${trackLabel(r.track_id).padEnd(5)} ${r.race_results[0] ? ordinal(lang, r.race_results[0].position) : '–'}`,
+                  `${String(r.race_no).padStart(2)} ${raceLabel(r).padEnd(5)} ${r.race_results[0] ? ordinal(lang, r.race_results[0].position) : '–'}`,
               ),
             )
           : msg(lang, 'noRaces'),
@@ -126,4 +128,27 @@ export function scoreboardEmbed(
   lineup: LineupPlayer[] = [],
 ): Embed {
   return detail.event.kind === 'war' ? warEmbed(detail, lang, siteUrl, lineup) : loungeEmbed(detail, lang, siteUrl)
+}
+
+/**
+ * Resumen que se enseña al pedir la confirmación de finalizar: el resultado y los puntos de cada persona (de más a menos).
+ * En un lounge, la posición de cada carrera y la media.
+ */
+export function finishSummaryEmbed(detail: EventDetail, lang: BotLang, siteUrl: string): Embed {
+  const { event, players, races } = detail
+  if (event.kind !== 'war') return loungeEmbed(detail, lang, siteUrl)
+  const table = buildWarTable(players, races, event.opponent_players, event.penalties ?? [])
+  const home = event.team_tag || 'Home'
+  const away = event.opponent_tag || 'Away'
+  const rows = [...table.players].filter((p) => p.races > 0 || p.points > 0).sort((a, b) => b.points - a.points)
+  const width = Math.min(16, Math.max(...rows.map((p) => p.player.name.length), 4))
+  const lines = rows.map((p) => `${p.player.name.slice(0, width).padEnd(width)} ${String(p.points).padStart(3)}  (${p.races})`)
+  if (table.missingPoints) lines.push(`${'DC'.padEnd(width)} ${String(table.missingPoints).padStart(3)}`)
+  return {
+    title: `${msg(lang, 'summaryTitle')}: ${home} ${table.home} – ${table.away} ${away} (${signed(table.diff)})`,
+    description: msg(lang, 'summaryRaces', { n: table.races.length }),
+    url: eventUrl(siteUrl, event.id),
+    color: table.diff > 0 ? COLOR_WIN : table.diff < 0 ? COLOR_LOSE : COLOR_TIE,
+    fields: [{ name: `${msg(lang, 'players')} (${msg(lang, 'summaryPoints')})`, value: code(lines) }],
+  }
 }
