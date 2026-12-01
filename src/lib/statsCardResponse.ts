@@ -1,27 +1,24 @@
 /**
- * Tarjeta de estadísticas de un jugador como imagen PNG, para el bot de Discord (/stats):
- *   /api/stats-card?kind=lounge&p=<id del perfil>[&season=N][&design=official][&lang=es|en][&v=<versión>]
- * Dibuja con el mismo motor y los mismos diseños que las tablas (api/table.ts). Lee de la base de datos lo mismo que ya enseña la web
- * (la cuenta del Lounge de un perfil), y `v` solo sirve para que Discord no reutilice una imagen guardada de antes.
- *
- * Los imports llevan .js porque Vercel compila cada archivo por separado como ESM.
+ * Respuesta HTTP con la tarjeta de estadísticas de un jugador como imagen PNG, para el bot de Discord (/stats). La sirve api/table.ts:
+ *   /api/table?kind=lounge&p=<id del perfil>[&season=N][&design=official][&lang=es|en][&v=<versión>]
+ * (en el plan Hobby de Vercel solo caben 12 funciones, así que comparte la de las tablas). Dibuja con el mismo motor y los mismos
+ * diseños que las tablas. Lee de la base de datos lo mismo que ya enseña la web (la cuenta del Lounge de un perfil); `v` solo sirve
+ * para que Discord no reutilice una imagen guardada de antes. Sus imports llevan .js por las funciones de Vercel.
  */
 import { createClient } from '@supabase/supabase-js'
-import { drawLoungeCard } from '../src/lib/loungeCard.js'
-import { loungeCardLabels } from '../src/lib/discord/loungeView.js'
-import { supabaseBotStore } from '../src/lib/discord/store.js'
-import { fontReader } from '../src/lib/serverFonts.js'
-import { renderCanvasPng } from '../src/lib/tableImageServer.js'
-import { parseDesign, PRESET_IDS } from '../src/lib/warDesign.js'
+import { loungeCardLabels } from './discord/loungeView.js'
+import { supabaseBotStore } from './discord/store.js'
+import { drawLoungeCard } from './loungeCard.js'
+import { fontReader } from './serverFonts.js'
+import { renderCanvasPng } from './tableImageServer.js'
+import { parseDesign, PRESET_IDS } from './warDesign.js'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const DEFAULT_DESIGN = 'official'
 
-export async function GET(request: Request): Promise<Response> {
-  const url = new URL(request.url)
-  const kind = url.searchParams.get('kind')
+export async function statsCardResponse(url: URL): Promise<Response> {
   const profileId = url.searchParams.get('p') ?? ''
-  if (kind !== 'lounge' || !UUID.test(profileId)) return new Response('Bad request', { status: 400 })
+  if (url.searchParams.get('kind') !== 'lounge' || !UUID.test(profileId)) return new Response('Bad request', { status: 400 })
 
   const supabaseUrl = process.env.VITE_SUPABASE_URL
   const secretKey = process.env.SUPABASE_SECRET_KEY
@@ -51,7 +48,7 @@ export async function GET(request: Request): Promise<Response> {
       },
     })
   } catch (err) {
-    console.error('stats-card', err)
+    console.error('stats card', err)
     return new Response('Error', { status: 500 })
   }
 }

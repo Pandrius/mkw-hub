@@ -1,8 +1,11 @@
 /**
- * Imagen PNG de una tabla de war con el diseño de la web (la misma de /tablas), para el bot de Discord:
+ * Imágenes PNG para el bot de Discord, con el diseño de la web:
  *   /api/table?d=<tabla codificada>[&design=official][&lang=es|en|fr][&lh=<logo del equipo 1>][&la=<logo del equipo 2>]
- * `d` es el mismo código de los enlaces /t. Los logos solo se aceptan si son de mkcentral.com (como en api/logo).
- * Solo dibuja lo que viene en la URL: no lee ni escribe nada en la base de datos.
+ *     Una tabla de war (la misma de /tablas). `d` es el mismo código de los enlaces /t. Los logos solo se aceptan si son de
+ *     mkcentral.com (como en api/logo). Solo dibuja lo que viene en la URL: no lee ni escribe nada en la base de datos.
+ *   /api/table?kind=lounge&p=<perfil>[&season=N][&design=…][&lang=…][&v=…]
+ *     La tarjeta de estadísticas del Lounge de un jugador (ver statsCardResponse.ts). Comparte función con las tablas porque el plan
+ *     Hobby de Vercel solo admite 12 funciones.
  *
  * Los imports llevan .js porque Vercel compila cada archivo por separado como ESM.
  */
@@ -12,6 +15,7 @@ import { es } from '../src/i18n/es.js'
 import { buildTable, decodeWar } from '../src/lib/freeTable.js'
 import { ordinal, type OrdinalLang } from '../src/lib/ordinal.js'
 import { fontReader } from '../src/lib/serverFonts.js'
+import { statsCardResponse } from '../src/lib/statsCardResponse.js'
 import { renderTablePng } from '../src/lib/tableImageServer.js'
 import { parseDesign, PRESET_IDS } from '../src/lib/warDesign.js'
 
@@ -25,6 +29,7 @@ const langOf = (value: string | null): Lang => (value === 'es' ? 'es' : value ==
 
 export async function GET(request: Request): Promise<Response> {
   const url = new URL(request.url)
+  if (url.searchParams.has('kind')) return statsCardResponse(url)
   const shared = decodeWar(url.searchParams.get('d'))
   if (!shared) return new Response('Bad request', { status: 400 })
 

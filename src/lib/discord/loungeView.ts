@@ -2,7 +2,7 @@ import { loungeStatsFor, type LoungeCardLabels, type LoungeSummary } from '../lo
 import { msg, type BotLang } from './messages.js'
 import type { Embed } from './types.js'
 
-/** /stats en modo Lounge: un mensaje con la tarjeta de estadísticas como imagen (la dibuja api/stats-card). */
+/** /stats en modo Lounge: un mensaje con la tarjeta de estadísticas como imagen (la dibuja api/table con kind=lounge). */
 
 export { seasonScope, loungeStatsFor, type LoungeSummary } from '../loungeCard.js'
 
@@ -60,7 +60,7 @@ export function loungeEmbed(summary: LoungeSummary, o: LoungeEmbedOptions): Embe
     description: `${scope} · ${msg(o.lang, 'loungeSummaryLine', { mmr: stats.mmr, tables: stats.tables, winRate: stats.winRate })}`,
     url: o.siteUrl,
     color: COLOR_LOUNGE,
-    image: { url: `${o.siteUrl}/api/stats-card?${params.toString()}` },
+    image: { url: `${o.siteUrl}/api/table?${params.toString()}` },
     footer: { text: msg(o.lang, 'web') },
   }
 }

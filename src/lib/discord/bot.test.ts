@@ -224,7 +224,7 @@ describe('/stats', () => {
     // La temporada 2 no cuenta: solo las 3 mesas de la 3
     expect(res).toMatchObject({ data: { embeds: [{ title: 'Peckmat · Lounge', description: 'Temporada 3 · 5030 MMR · 3 mesas · 100% victorias' }] } })
     const image = imageOf(res)
-    expect(image.origin + image.pathname).toBe('https://mkw-hub.vercel.app/api/stats-card')
+    expect(image.origin + image.pathname).toBe('https://mkw-hub.vercel.app/api/table')
     expect(Object.fromEntries(image.searchParams)).toMatchObject({ kind: 'lounge', p: 'profile-1', design: 'official', lang: 'es' })
     expect(image.searchParams.get('v')).toMatch(/^\d+$/)
     expect(image.searchParams.has('season')).toBe(false)
