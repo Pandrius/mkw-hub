@@ -106,11 +106,16 @@ const TRACK_IMAGES = new Set([
   'MBC2', 'rDH2', 'rSGB2', 'rWS2', 'rAF2', 'rDKP2', 'rKTB2', 'SSS2',
 ])
 
-export function getTrackImage(track: Track, hd = false): string | undefined {
+/** Ruta de la captura de una pista dentro de public/ (sin import.meta, así que sirve también en el servidor) */
+export function trackImagePath(track: Track, hd = false): string | undefined {
   const source = track.abbr && TRACK_IMAGES.has(track.abbr) ? track : track.parentId ? getTrack(track.parentId) : undefined
   if (!source?.abbr) return undefined
-  const prefix = hd ? 'tracks/hd/' : 'tracks/'
-  return `${import.meta.env.BASE_URL}${prefix}${source.abbr}.webp`
+  return `${hd ? 'tracks/hd/' : 'tracks/'}${source.abbr}.webp`
+}
+
+export function getTrackImage(track: Track, hd = false): string | undefined {
+  const path = trackImagePath(track, hd)
+  return path ? `${import.meta.env.BASE_URL}${path}` : undefined
 }
 
 /** Busca una pista por su abreviatura, sin distinguir mayúsculas (p. ej. "rdkp" → DK Pass). */

@@ -5,7 +5,7 @@ import type { EventDetail, EventKind } from '../events'
 import type { TimedResult } from '../form'
 import { DEFAULT_LAST, type LastSummary } from '../loungeLast.js'
 import { lastEmbed, loungeEmbed, type LoungeSummary } from './loungeView.js'
-import { langFromLocale, msg, type BotLang, type BotMessageKey } from './messages.js'
+import { msg, type BotLang, type BotMessageKey } from './messages.js'
 import {
   RACES_PER_EVENT,
   findLineupSlot,
@@ -26,7 +26,7 @@ import { finishSummaryEmbed, scoreboardEmbed } from './render.js'
 import { asFilter, compareEmbed, selectTimeline, statsEmbed, trackEmbed } from './statsView.js'
 import { buildWarTable } from '../warTable.js'
 import { parseTablePlayers, tableEmbed, type TableTeamInput } from './tableView.js'
-import { allTimesEmbed, categoryOf, modeLabel, playerTimeEmbed, teamTimeEmbed, trackLabel, type TimeRow, type TtCategory, type TtMode } from './timeView.js'
+import { allTimesEmbed, categoryOf, modeLabel, playerTimeEmbed, teamTimeEmbed, trackImageUrl, trackLabel, type TimeRow, type TtCategory, type TtMode } from './timeView.js'
 import {
   EPHEMERAL,
   InteractionType,
@@ -110,7 +110,8 @@ export interface BotStore {
   teamTimes(teamId: number, category: TtCategory, nita: boolean, trackId?: string): Promise<TimeRow[]>
 }
 
-export type BotOptions = { siteUrl: string }
+/** `lang`: idioma de las respuestas; por defecto inglés para todos, sea cual sea el idioma de Discord de quien escribe */
+export type BotOptions = { siteUrl: string; lang?: BotLang }
 
 type Ctx = { i: Interaction; store: BotStore; lang: BotLang; siteUrl: string }
 
@@ -560,7 +561,11 @@ async function setTime(ctx: Ctx, opts: Record<string, unknown>): Promise<Interac
   const mode = modeOpts(opts)
   const old = await ctx.store.setTime(actor, { trackId: track.id, category: categoryOf(mode), nita: mode.nita, timeMs, proofUrl: proof })
   const vars = { track: trackLabel(track.id), mode: modeLabel(ctx.lang, mode), time: formatTime(timeMs), old: old === null ? '' : formatTime(old) }
-  return reply({ content: msg(ctx.lang, old === null ? 'timeSaved' : 'timeReplaced', vars) })
+  const image = trackImageUrl(ctx.siteUrl, track.id)
+  return reply({
+    content: msg(ctx.lang, old === null ? 'timeSaved' : 'timeReplaced', vars),
+    ...(image ? { embeds: [{ title: track.name, image: { url: image } }] } : {}),
+  })
 }
 
 async function showTime(ctx: Ctx, opts: Record<string, unknown>): Promise<InteractionResponse> {
@@ -577,7 +582,7 @@ async function showTime(ctx: Ctx, opts: Record<string, unknown>): Promise<Intera
   const rows = await ctx.store.timesOf(subject.profileId, categoryOf(mode), mode.nita, track.id)
   const best = rows.reduce<TimeRow | null>((b, r) => (!b || r.timeMs < b.timeMs ? r : b), null)
   if (!best) throw new UserError('timeNone', { ...vars, name: subject.name })
-  return reply({ embeds: [playerTimeEmbed(ctx.lang, subject.name, track.id, mode, best)] })
+  return reply({ embeds: [playerTimeEmbed(ctx.lang, ctx.siteUrl, subject.name, track.id, mode, best)] })
 }
 
 async function showAllTimes(ctx: Ctx, opts: Record<string, unknown>): Promise<InteractionResponse> {
@@ -702,7 +707,7 @@ async function autocomplete(ctx: Ctx): Promise<InteractionResponse> {
 
 /** Punto de entrada: interacción verificada → respuesta para Discord. Nunca lanza. */
 export async function handleInteraction(i: Interaction, store: BotStore, options: BotOptions): Promise<InteractionResponse> {
-  const ctx: Ctx = { i, store, lang: langFromLocale(i.locale), siteUrl: options.siteUrl }
+  const ctx: Ctx = { i, store, lang: options.lang ?? 'en', siteUrl: options.siteUrl }
   try {
     switch (i.type) {
       case InteractionType.Ping:

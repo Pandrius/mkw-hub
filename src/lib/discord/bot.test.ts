@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { EventDetail, EventPlayer, EventRace } from '../events'
 import type { TimedResult } from '../form'
 import type { LoungeChange } from '../lounge'
-import { handleInteraction, type ActiveEvent, type BotStore, type CreateEventArgs, type TeamRef } from './bot'
+import { handleInteraction, type ActiveEvent, type BotOptions, type BotStore, type CreateEventArgs, type TeamRef } from './bot'
 import type { LastSummary } from '../loungeLast'
 import type { LoungeSummary } from './loungeView'
 import { EPHEMERAL, InteractionType, ResponseType, type CommandOption, type Interaction } from './types'
@@ -134,7 +134,9 @@ function command(name: string, options: CommandOption[], user = '111'): Interact
 const event = (sub: string, options: CommandOption[] = [], user?: string) =>
   command('event', [{ name: sub, type: 1, options }], user)
 
-const SITE = { siteUrl: 'https://mkw-hub.vercel.app' }
+// Las respuestas del bot van en inglés por defecto; estos tests comprueban los textos en español, así que lo piden
+const SITE: BotOptions = { siteUrl: 'https://mkw-hub.vercel.app', lang: 'es' }
+const SITE_DEFAULT: BotOptions = { siteUrl: 'https://mkw-hub.vercel.app' }
 const PLAYERS = 'Peckmat = tortelini, Bob, Carl, Dan, Eve, Fay'
 
 describe('handleInteraction', () => {
@@ -623,6 +625,17 @@ describe('contrarreloj', () => {
     expect(description).toMatch(/CC\s+1'40"000\s+Peckmat/)
   })
 
+  it('un tiempo suelto sale con la foto de la pista (también al guardarlo)', async () => {
+    const { store } = memoryStore(people, {}, names)
+    const saved = await handleInteraction(call('time', [opt('track', 'rDKP'), opt('time', '1:23.456')]), store, SITE)
+    expect(saved).toMatchObject({ data: { embeds: [{ image: { url: 'https://mkw-hub.vercel.app/tracks/rDKP.webp' } }] } })
+    const shown = await handleInteraction(call('display_time', [opt('track', 'rDKP')]), store, SITE)
+    expect(shown).toMatchObject({ data: { embeds: [{ image: { url: 'https://mkw-hub.vercel.app/tracks/rDKP.webp' } }] } })
+    // El ranking de un equipo no es un solo tiempo: sin foto
+    const team = await handleInteraction(call('display_time', [opt('track', 'rDKP'), opt('team', 'team:10')]), store, SITE)
+    expect((team as { data: { embeds: { image?: unknown }[] } }).data.embeds[0].image).toBeUndefined()
+  })
+
   it('/delete_time borra el tuyo y avisa si no hay', async () => {
     const { store } = memoryStore(people, {}, names)
     await handleInteraction(call('time', [opt('track', 'CC'), opt('time', '1:30.000')]), store, SITE)
@@ -642,5 +655,17 @@ describe('contrarreloj', () => {
       SITE,
     )
     expect((res as { data: { choices: { value: string }[] } }).data.choices.map((c) => c.value)).toContain('team:10')
+  })
+})
+
+describe('idioma de las respuestas', () => {
+  it('siempre en inglés por defecto, aunque el Discord de quien escribe esté en español', async () => {
+    const { store } = memoryStore()
+    const help = await handleInteraction(command('help', []), store, SITE_DEFAULT)
+    expect(help).toMatchObject({ data: { embeds: [{ title: 'MKW Hub commands' }] } })
+    const noEvent = await handleInteraction(command('race', [opt('track', 'CC'), opt('positions', '1 2 3 4 5 6')]), store, SITE_DEFAULT)
+    expect(noEvent).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining('There is no event in this channel') } })
+    const bad = await handleInteraction(command('time', [opt('track', 'CC'), opt('time', 'x')]), store, SITE_DEFAULT)
+    expect(bad).toMatchObject({ data: { content: expect.stringContaining('I can’t read the time') } })
   })
 })

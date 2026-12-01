@@ -1,4 +1,4 @@
-import { TRACKS, getTrack } from '../../data/tracks.js'
+import { TRACKS, getTrack, trackImagePath } from '../../data/tracks.js'
 import { formatTime } from '../time.js'
 import { msg, type BotLang } from './messages.js'
 import type { Embed } from './types.js'
@@ -47,13 +47,22 @@ export function bestPerTrack(rows: TimeRow[]): TimeRow[] {
 
 const code = (lines: string[]) => '```\n' + lines.join('\n') + '\n```'
 
-/** Un jugador: su mejor tiempo en una pista */
-export function playerTimeEmbed(lang: BotLang, who: string, trackId: string, mode: TtMode, row: TimeRow): Embed {
+/** Captura de la pista (la misma de la web) para enseñarla en el embed; undefined si no tiene */
+export function trackImageUrl(siteUrl: string, trackId: string): string | undefined {
   const track = getTrack(trackId)
+  const path = track ? trackImagePath(track) : undefined
+  return path ? `${siteUrl.replace(/\/$/, '')}/${path}` : undefined
+}
+
+/** Un jugador: su mejor tiempo en una pista, con la foto de la pista */
+export function playerTimeEmbed(lang: BotLang, siteUrl: string, who: string, trackId: string, mode: TtMode, row: TimeRow): Embed {
+  const track = getTrack(trackId)
+  const image = trackImageUrl(siteUrl, trackId)
   return {
     title: `${who} · ${trackLabel(trackId)}`,
     description: `**${formatTime(row.timeMs)}**\n${track?.name ?? trackId} · ${modeLabel(lang, mode)}`,
     color: COLOR_TIME,
+    ...(image ? { image: { url: image } } : {}),
   }
 }
 
