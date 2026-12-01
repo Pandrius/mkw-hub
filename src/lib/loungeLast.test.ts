@@ -3,7 +3,7 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { xAxisTicks } from './cardDraw'
 import type { LoungeChange } from './lounge'
-import { buildLastEvents, drawLastCard, type LastCardLabels, type LastSummary } from './loungeLast'
+import { buildLastEvents, drawLastCard, modeOf, type LastCardLabels, type LastSummary } from './loungeLast'
 import { renderCanvasPng, type FontReader } from './tableImageServer'
 import { parseDesign } from './warDesign'
 
@@ -62,10 +62,29 @@ describe('buildLastEvents', () => {
   })
 })
 
+describe('modo de juego', () => {
+  it('traduce el número de equipos de una mesa de 12 jugadores', () => {
+    expect([12, 6, 4, 3, 2].map(modeOf)).toEqual(['FFA', '2v2', '3v3', '4v4', '6v6'])
+    expect(modeOf(5)).toBeNull()
+    expect(modeOf(null)).toBeNull()
+  })
+
+  it('cada evento lleva su modo', () => {
+    const { events } = buildLastEvents([change(1, { numTeams: 12 }), change(2, { numTeams: 2 }), change(3, { numTeams: null })], 10)
+    expect(events.map((e) => e.mode)).toEqual([null, '6v6', 'FFA'])
+  })
+})
+
 describe('eje X de la gráfica', () => {
-  it('rotula el primero, el último y los redondos entre medias', () => {
+  it('con pocos puntos rotula todos; con muchos, el 1, el último y los redondos entre medias', () => {
     expect(xAxisTicks(5, 1)).toEqual([1, 2, 3, 4, 5])
-    expect(xAxisTicks(100, 5)).toEqual([1, 20, 40, 60, 80, 100])
+    expect(xAxisTicks(20, 1)).toEqual(Array.from({ length: 20 }, (_, i) => i + 1))
+    expect(xAxisTicks(100, 4)).toEqual([1, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100])
+  })
+
+  it('saca más rótulos que antes (más de 10 en 100 y 320 eventos)', () => {
+    expect(xAxisTicks(100, 4).length).toBeGreaterThan(10)
+    expect(xAxisTicks(320, 13).length).toBeGreaterThan(10)
   })
 
   it('no deja dos rótulos pegados y el último siempre aparece', () => {
@@ -83,7 +102,7 @@ describe('eje X de la gráfica', () => {
 describe('tarjeta de las últimas mesas', () => {
   const labels: LastCardLabels = {
     title: 'Last events', subtitle: 'Lounge tables', shown: '', history: 'MMR over the last events', axis: 'X axis: event number', recent: 'Last 5 events',
-    date: 'Date', tier: 'Tier', score: 'Score', place: 'Place', change: 'MMR ±', mmr: 'MMR', partnersAvg: 'P.avg',
+    date: 'Date', tier: 'Tier', mode: 'Mode', score: 'Score', place: 'Place', change: 'MMR ±', mmr: 'MMR', partnersAvg: 'P.avg',
   }
   const render = async (n: number, preset = 'official') => {
     const { events, total } = buildLastEvents(Array.from({ length: n }, (_, i) => change(i + 1)), n)

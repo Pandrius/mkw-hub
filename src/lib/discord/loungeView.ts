@@ -79,6 +79,7 @@ export function lastCardLabels(lang: BotLang, summary: Pick<LastSummary, 'events
     recent: msg(lang, 'cardRecent', { n: Math.min(RECENT_ROWS, summary.events.length) }),
     date: msg(lang, 'colDate'),
     tier: msg(lang, 'colTier'),
+    mode: msg(lang, 'colMode'),
     score: msg(lang, 'colScore'),
     place: msg(lang, 'colPlace'),
     change: msg(lang, 'colChange'),

@@ -145,9 +145,16 @@ export type LineChartOptions = {
   numberedX?: boolean
 }
 
-/** Números que se rotulan en un eje X de 1 a `n`: el 1, el n y los redondos entre medias, sin que dos queden pegados (`minGap` en puntos del eje) */
+/** Saltos redondos entre números rotulados de un eje X (de menor a mayor) */
+const X_STEPS = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000]
+
+/**
+ * Números que se rotulan en un eje X de 1 a `n`: el 1, el n y los múltiplos de un salto redondo (el menor que deja `minGap` puntos entre
+ * rótulos), así salen tantos números como caben sin pegarse. Con pocos puntos, todos.
+ */
 export function xAxisTicks(n: number, minGap: number): number[] {
-  const wanted = [...new Set([1, ...niceTicks(1, n, 6).filter((t) => Number.isInteger(t) && t >= 1 && t <= n), n])].sort((a, b) => a - b)
+  const step = X_STEPS.find((s) => s >= minGap) ?? X_STEPS[X_STEPS.length - 1]
+  const wanted = [...new Set([1, ...Array.from({ length: Math.floor(n / step) }, (_, i) => (i + 1) * step), n])].sort((x, y) => x - y)
   const kept: number[] = []
   for (const t of wanted) if (kept.length === 0 || t - kept[kept.length - 1] >= minGap) kept.push(t)
   // El último siempre se rotula: si queda pegado al anterior, es el anterior el que cede
@@ -252,8 +259,8 @@ export function lineChart(env: CardEnv, x: number, y: number, w: number, h: numb
   dot(values.length - 1, lastColor)
 
   if (opts.numberedX) {
-    // Cada rótulo necesita unos 44 px de aire; el eje mide `pw` px para values.length - 1 pasos
-    const minGap = Math.max(1, Math.ceil((44 * (values.length - 1)) / pw))
+    // Cada rótulo necesita unos 40 px de aire; el eje mide `pw` px para values.length - 1 pasos
+    const minGap = Math.max(1, Math.ceil((40 * (values.length - 1)) / pw))
     for (const t of xAxisTicks(values.length, minGap)) text(env, String(t), X(t - 1), y + h - 8, `500 14px ${MONO}`, C.muted, 'center')
   }
   if (opts.startLabel) text(env, opts.startLabel, px, y + h - 8, `500 14px ${MONO}`, C.muted, 'left')

@@ -392,6 +392,7 @@ describe('/last', () => {
     rank: 1,
     delta: 12,
     newMmr: 8002,
+    mode: '6v6',
     partnerAvg: 70,
   })
   const SUMMARY_LAST: LastSummary = { name: 'Peckmat', mmr: 8002, total: 9, events: [ev(9), ev(8), ev(7), ev(6), ev(5), ev(4), ev(3)] }

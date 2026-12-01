@@ -7,7 +7,7 @@
  */
 import { CARD_PAD, CARD_SCALE, CARD_W, SANS, cardBackground, cardEnv, cardFooter, cardHeader, fitted, lineChart, panel, panelTitle, text } from './cardDraw.js'
 import { makeCanvas } from './canvasFactory.js'
-import type { LoungeChange } from './lounge.js'
+import { formatOf, type LoungeChange, type LoungeFormat } from './lounge.js'
 import { LOUNGE_RANKS, rankOfMmr } from './loungeRanks.js'
 import type { WarDesign } from './warDesign.js'
 
@@ -26,6 +26,8 @@ export type LastEvent = {
   rank: number | null
   delta: number
   newMmr: number
+  /** Modo de juego: FFA, 2v2, 3v3, 4v4 o 6v6 (null si no se sabe) */
+  mode: string | null
   /** Media de las puntuaciones de tus compañeros de equipo (null en las mesas sin equipos) */
   partnerAvg: number | null
 }
@@ -42,6 +44,15 @@ export type LastSummary = {
 
 const round1 = (n: number) => Math.round(n * 10) / 10
 
+/** Cómo se llama cada formato de mesa de 12 jugadores: por el tamaño de los equipos */
+const MODE_LABEL: Record<LoungeFormat, string> = { ffa: 'FFA', duo: '2v2', trio: '3v3', squad: '4v4', war: '6v6' }
+
+/** Modo de juego de una mesa según su número de equipos (12 = FFA, 6 = 2v2, 4 = 3v3, 3 = 4v4, 2 = 6v6) */
+export function modeOf(numTeams: number | null): string | null {
+  const f = formatOf(numTeams)
+  return f ? MODE_LABEL[f] : null
+}
+
 /** Las `count` últimas mesas del Lounge (más recientes primero) y cuántas hay en total; solo mesas, no bonus ni penalizaciones */
 export function buildLastEvents(changes: LoungeChange[], count: number): { events: LastEvent[]; total: number } {
   const tables = changes
@@ -56,6 +67,7 @@ export function buildLastEvents(changes: LoungeChange[], count: number): { event
       rank: c.rank,
       delta: c.delta,
       newMmr: c.newMmr,
+      mode: modeOf(c.numTeams),
       partnerAvg: c.partnerScores.length > 0 ? round1(c.partnerScores.reduce((a, b) => a + b, 0) / c.partnerScores.length) : null,
     }),
   )
@@ -76,6 +88,7 @@ export type LastCardLabels = {
   recent: string
   date: string
   tier: string
+  mode: string
   score: string
   place: string
   change: string
@@ -133,16 +146,18 @@ export function drawLastCard(summary: LastSummary, labels: LastCardLabels, desig
   panel(env, x0, y, innerW, tableH)
   panelTitle(env, labels.recent, x0 + 22, y + 32)
   const colDate = x0 + 22
-  const colTier = x0 + 200
-  const colScore = x0 + 470
-  const colPlace = x0 + 610
-  const colChange = x0 + 780
-  const colMmr = x0 + 930
+  const colTier = x0 + 185
+  const colMode = x0 + 300
+  const colScore = x0 + 530
+  const colPlace = x0 + 655
+  const colChange = x0 + 805
+  const colMmr = x0 + 945
   const colAvg = x0 + 1090
   const headY = y + 74
   const head = `800 15px ${display}`
   text(env, labels.date.toUpperCase(), colDate, headY, head, C.muted)
   text(env, labels.tier.toUpperCase(), colTier, headY, head, C.muted)
+  text(env, labels.mode.toUpperCase(), colMode, headY, head, C.muted)
   text(env, labels.score.toUpperCase(), colScore, headY, head, C.muted, 'right')
   text(env, labels.place.toUpperCase(), colPlace, headY, head, C.muted, 'right')
   text(env, labels.change.toUpperCase(), colChange, headY, head, C.muted, 'right')
@@ -161,7 +176,8 @@ export function drawLastCard(summary: LastSummary, labels: LastCardLabels, desig
     }
     const base = ry + ROW_H / 2 + 9
     text(env, day(ev.date), colDate, base, `500 20px ${SANS}`, C.muted)
-    fitted(env, ev.tier ?? '–', colTier, base, 150, 700, 22, SANS, C.ink, 'left', 14)
+    fitted(env, ev.tier ?? '–', colTier, base, 100, 700, 22, SANS, C.ink, 'left', 14)
+    fitted(env, ev.mode ?? '–', colMode, base, 150, 700, 22, SANS, C.ink, 'left', 14)
     text(env, ev.score === null ? '–' : String(ev.score), colScore, base + 2, `800 30px ${display}`, C.ink, 'right')
     text(env, ev.rank ? `#${ev.rank}` : '–', colPlace, base + 2, `800 28px ${display}`, ev.rank === 1 ? C.accent : C.ink, 'right')
     text(env, signed(ev.delta), colChange, base + 2, `800 28px ${display}`, ev.delta > 0 ? C.green : ev.delta < 0 ? C.red : C.ink, 'right')
