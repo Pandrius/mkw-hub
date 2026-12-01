@@ -121,6 +121,16 @@ const es = {
   deleteEventYes: 'Borrar evento',
   eventDeleted: 'Evento borrado.',
   deleteForbidden: 'Solo puede borrar el evento quien lo creó (mientras está abierto) o un administrador.',
+  cardLounge: 'Lounge',
+  cardHistory: 'Historial de MMR',
+  cardAverages: 'Medias y compañeros',
+  cardPartnerMmr: 'MMR compañeros',
+  cardBestWorst: 'Mejor / peor',
+  cardBestGain: 'Mayor subida',
+  cardWorstLoss: 'Mayor bajada',
+  cardAvgRank: 'Puesto medio',
+  cardMax: 'máx.',
+  loungeSummaryLine: '{mmr} MMR · {tables} mesas · {winRate}% victorias',
 }
 
 type Messages = Record<keyof typeof es, string>
@@ -241,6 +251,16 @@ const en: Messages = {
   deleteEventYes: 'Delete event',
   eventDeleted: 'Event deleted.',
   deleteForbidden: 'Only the person who created the event (while it is open) or an administrator can delete it.',
+  cardLounge: 'Lounge',
+  cardHistory: 'MMR history',
+  cardAverages: 'Averages and partners',
+  cardPartnerMmr: 'Partners MMR',
+  cardBestWorst: 'Best / worst',
+  cardBestGain: 'Biggest gain',
+  cardWorstLoss: 'Biggest loss',
+  cardAvgRank: 'Average rank',
+  cardMax: 'max',
+  loungeSummaryLine: '{mmr} MMR · {tables} tables · {winRate}% wins',
 }
 
 export type BotLang = 'es' | 'en'

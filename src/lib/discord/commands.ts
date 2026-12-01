@@ -221,6 +221,12 @@ export const COMMANDS = [
         min_value: 0,
         max_value: 99,
       },
+      {
+        name: 'design',
+        ...d('Card design (default: Official)', 'Diseño de la tarjeta (por defecto, Oficial)'),
+        type: 3,
+        choices: DESIGN_CHOICES,
+      },
       typeOption,
       eventsOption,
     ],

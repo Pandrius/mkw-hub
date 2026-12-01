@@ -11,6 +11,7 @@ import { fr } from '../src/i18n/fr.js'
 import { es } from '../src/i18n/es.js'
 import { buildTable, decodeWar } from '../src/lib/freeTable.js'
 import { ordinal, type OrdinalLang } from '../src/lib/ordinal.js'
+import { fontReader } from '../src/lib/serverFonts.js'
 import { renderTablePng } from '../src/lib/tableImageServer.js'
 import { parseDesign, PRESET_IDS } from '../src/lib/warDesign.js'
 
@@ -21,18 +22,6 @@ const DEFAULT_DESIGN = 'official'
 type Lang = 'es' | 'en' | 'fr'
 const DICTS = { es, en, fr }
 const langOf = (value: string | null): Lang => (value === 'es' ? 'es' : value === 'fr' ? 'fr' : 'en')
-
-const PRODUCTION = 'https://mkw-hub.vercel.app'
-
-/** Las tipografías están en public/fonts: se piden a la propia web (o a producción si esta no responde, p. ej. previsualizaciones protegidas) */
-function fontReader(origin: string) {
-  const get = async (base: string, file: string) => {
-    const res = await fetch(`${base}/fonts/${file}`)
-    if (!res.ok) throw new Error(`font ${file}: ${res.status}`)
-    return res.arrayBuffer()
-  }
-  return (file: string) => get(origin, file).catch(() => get(PRODUCTION, file))
-}
 
 export async function GET(request: Request): Promise<Response> {
   const url = new URL(request.url)

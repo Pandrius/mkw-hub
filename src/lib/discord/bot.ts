@@ -393,7 +393,14 @@ async function showStats(ctx: Ctx, opts: Record<string, unknown>): Promise<Inter
   if (opts.mode !== 'tracks') {
     const lounge = await ctx.store.lounge(subject.profileId)
     if (!lounge) throw new UserError('noLounge', { name: subject.name })
-    const embed = loungeEmbed(lounge, int(opts.season), ctx.lang, ctx.siteUrl)
+    const embed = loungeEmbed(lounge, {
+      profileId: subject.profileId,
+      season: int(opts.season),
+      design: str(opts.design),
+      lang: ctx.lang,
+      siteUrl: ctx.siteUrl,
+      version: String(Math.floor(Date.now() / 60_000)),
+    })
     if (!embed) throw new UserError('loungeNoTables', { name: lounge.name })
     return reply({ embeds: [embed] })
   }

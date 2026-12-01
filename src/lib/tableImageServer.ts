@@ -63,12 +63,19 @@ export type TableImageRequest = {
   readFont: FontReader
 }
 
+/** PNG de cualquier imagen dibujada con canvasFactory (tablas, tarjetas de estadísticas): registra las tipografías y usa el canvas del servidor */
+export async function renderCanvasPng(readFont: FontReader, draw: () => HTMLCanvasElement | null | Promise<HTMLCanvasElement | null>): Promise<Buffer | null> {
+  await ensureFonts(readFont)
+  setCanvasFactory((w, h) => createCanvas(w, h) as unknown as HTMLCanvasElement)
+  const canvas = (await draw()) as unknown as Canvas | null
+  return canvas ? canvas.toBuffer('image/png') : null
+}
+
 /** PNG de la tabla */
 export async function renderTablePng(req: TableImageRequest): Promise<Buffer> {
-  await ensureFonts(req.readFont)
   const [home, away] = await Promise.all([fetchLogo(req.logoUrls.home), fetchLogo(req.logoUrls.away)])
   const logos: TableLogos = { home, away }
-  setCanvasFactory((w, h) => createCanvas(w, h) as unknown as HTMLCanvasElement)
-  const canvas = drawTable(req.data, req.design, null, req.labels, logos) as unknown as Canvas
-  return canvas.toBuffer('image/png')
+  const png = await renderCanvasPng(req.readFont, () => drawTable(req.data, req.design, null, req.labels, logos))
+  if (!png) throw new Error('empty table image')
+  return png
 }
