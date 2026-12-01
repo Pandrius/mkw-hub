@@ -70,6 +70,9 @@
     "api/og.ts": {
       "maxDuration": 30
     },
+    "api/table.ts": {
+      "maxDuration": 30
+    },
     "api/community.ts": {
       "maxDuration": 30
     },

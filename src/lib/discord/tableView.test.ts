@@ -54,10 +54,16 @@ describe('tableEmbed', () => {
     if (isParseError(e)) return
     expect(e.title).toBe('NEB vs RKL')
     expect(e.description).toContain('**NEB** 40 – 25 **RKL**  (+15)')
-    const d = new URL(e.image!.url).searchParams.get('d')
+    const image = new URL(e.image!.url)
+    const d = image.searchParams.get('d')
+    expect(image.pathname).toBe('/api/table')
     expect(d).toBeTruthy()
+    // Diseño oficial por defecto y el logo de MKC pasa a la imagen; el enlace al editor usa el mismo código
+    expect(image.searchParams.get('design')).toBe('official')
+    expect(image.searchParams.get('lh')).toBe('https://www.mkcentral.com/l.png')
+    expect(image.searchParams.get('la')).toBeNull()
     expect(e.url).toBe(`https://x.test/t?d=${d}`)
-    expect(e.author).toEqual({ name: 'NEB · Nebulosa', icon_url: 'https://x.test/api/logo?u=https%3A%2F%2Fwww.mkcentral.com%2Fl.png' })
+    expect(e.author).toEqual({ name: 'NEB · Nebulosa' })
     expect(e.footer).toEqual({ text: 'RKL' })
   })
 
@@ -66,5 +72,7 @@ describe('tableEmbed', () => {
     if (isParseError(e)) throw new Error('unexpected')
     expect(e.title).toBe('T')
     expect(e.author).toEqual({ name: 'A' })
+    // Un logo que no es de MKC no viaja en la URL
+    expect(new URL(e.image!.url).searchParams.get('lh')).toBeNull()
   })
 })

@@ -1,6 +1,9 @@
 import { getTrack, getTrackColor, getTrackTextColor } from '../data/tracks'
 import { RACES_PER_EVENT, type GameEvent } from './events'
 import type { WarTable } from './warTable'
+import { fitText } from './textFit'
+
+export { fitText }
 
 /*
  * Datos para la imagen de la war (PNG para compartir en Discord).
@@ -221,20 +224,3 @@ export function warImageFileName(data: Pick<WarImageData, 'home' | 'away' | 'dat
   return `war-${clean(data.home.tag)}-vs-${clean(data.away.tag)}-${data.date.slice(0, 10)}.png`
 }
 
-/**
- * Recorta un texto para que quepa en `maxWidth` añadiendo "…".
- * `measure` devuelve el ancho de un texto (en el canvas, ctx.measureText(s).width).
- */
-export function fitText(text: string, maxWidth: number, measure: (s: string) => number): string {
-  if (measure(text) <= maxWidth) return text
-  const chars = [...text]
-  let lo = 0
-  let hi = chars.length
-  // Búsqueda binaria del prefijo más largo que cabe con la elipsis
-  while (lo < hi) {
-    const mid = Math.ceil((lo + hi) / 2)
-    if (measure(chars.slice(0, mid).join('') + '…') <= maxWidth) lo = mid
-    else hi = mid - 1
-  }
-  return chars.slice(0, lo).join('').trimEnd() + '…'
-}

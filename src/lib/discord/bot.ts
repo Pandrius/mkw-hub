@@ -477,7 +477,7 @@ async function makeTable(ctx: Ctx, opts: Record<string, unknown>): Promise<Inter
 
   const teamInput = (t: ResolvedTeam, players: TableTeamInput['players']): TableTeamInput => ({ ...t, players })
   const embed = tableEmbed(
-    { title: str(opts.title)?.trim() ?? '', home: teamInput(home, homePlayers), away: teamInput(away, awayPlayers) },
+    { title: str(opts.title)?.trim() ?? '', home: teamInput(home, homePlayers), away: teamInput(away, awayPlayers), design: str(opts.design) },
     ctx.lang,
     ctx.siteUrl,
   )

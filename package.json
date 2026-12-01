@@ -13,6 +13,7 @@
     "icons": "node scripts/generate-icons.mjs"
   },
   "dependencies": {
+    "@napi-rs/canvas": "^1.2.1",
     "@resvg/resvg-js": "^2.6.2",
     "@supabase/supabase-js": "^2.117.2",
     "@tesseract.js-data/ell": "^1.0.0",
@@ -27,6 +28,9 @@
   "devDependencies": {
     "@fontsource/barlow": "^5.3.0",
     "@fontsource/big-shoulders-display": "^5.3.0",
+    "@fontsource/bodoni-moda": "^5.3.0",
+    "@fontsource/jetbrains-mono": "^5.3.0",
+    "@fontsource/noto-sans": "^5.3.0",
     "@tailwindcss/vite": "^4.3.3",
     "@types/node": "^24.13.3",
     "@types/pg": "^8.23.1",

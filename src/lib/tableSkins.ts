@@ -5,7 +5,8 @@
  * simetría ni contornos de neón, y encima va un grano fino. El trazado de la tabla está en tableImageDraw.ts. Todo es
  * determinista (semilla fija): la misma tabla sale siempre igual.
  */
-import { mixColors, type Palette } from './warDesign'
+import { makeCanvas } from './canvasFactory.js'
+import { mixColors, type Palette } from './warDesign.js'
 
 type Ctx = CanvasRenderingContext2D
 export type Skin = 'ice' | 'magma'
@@ -103,9 +104,7 @@ function backgroundTexture(skin: Skin, C: Palette, W: number, H: number): HTMLCa
   if (hit) return hit
   const w = Math.round(W * TEX_SCALE)
   const h = Math.round(H * TEX_SCALE)
-  const canvas = document.createElement('canvas')
-  canvas.width = w
-  canvas.height = h
+  const canvas = makeCanvas(w, h)
   const ctx = canvas.getContext('2d')
   if (!ctx) return canvas
   const img = ctx.createImageData(w, h)
@@ -237,9 +236,7 @@ export function skinBackground(skin: Skin, ctx: Ctx, C: Palette, W: number, H: n
 
 /** Grano fino por encima de todo: quita el aspecto limpio de vector y lo acerca a una foto */
 export function skinGrain(ctx: Ctx, W: number, H: number) {
-  const tile = document.createElement('canvas')
-  tile.width = 256
-  tile.height = 256
+  const tile = makeCanvas(256, 256)
   const t = tile.getContext('2d')
   if (!t) return
   const img = t.createImageData(256, 256)
@@ -367,9 +364,7 @@ export function skinBar(skin: Skin, ctx: Ctx, C: Palette, W: number, h: number) 
     icicles(ctx, C, 0, W, h - 1, 36, 4242)
     return
   }
-  const strip = document.createElement('canvas')
-  strip.width = Math.round(W / 2)
-  strip.height = Math.max(1, Math.round(h / 2))
+  const strip = makeCanvas(Math.round(W / 2), Math.max(1, Math.round(h / 2)))
   const t = strip.getContext('2d')
   if (!t) return
   const img = t.createImageData(strip.width, strip.height)

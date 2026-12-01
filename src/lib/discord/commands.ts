@@ -76,6 +76,20 @@ const playerOption = {
   type: 6,
 }
 
+/** Diseños de las tablas (los mismos de la web, ids de PRESETS en warDesign.ts); el primero es el que se usa si no se elige */
+const DESIGN_CHOICES = [
+  ['official', 'Official', 'Oficial'],
+  ['asphalt', 'Asphalt', 'Asfalto'],
+  ['light', 'Light', 'Claro'],
+  ['neon', 'Neon', 'Neón'],
+  ['sunset', 'Sunset', 'Atardecer'],
+  ['ocean', 'Ocean', 'Océano'],
+  ['versus', 'Versus', 'Versus'],
+  ['arcade', 'Arcade', 'Arcade'],
+  ['frost', 'Frost', 'Hielo'],
+  ['lava', 'Lava', 'Lava'],
+].map(([value, en, es]) => ({ name: en, value, name_localizations: { 'es-ES': es, 'es-419': es } }))
+
 const base = { type: 1, contexts: [0, 1], integration_types: [0] }
 
 export const COMMANDS = [
@@ -248,9 +262,15 @@ export const COMMANDS = [
       },
       {
         name: 'title',
-        ...d('Title of the table (default: TAG vs TAG)', 'Título de la tabla (por defecto, TAG vs TAG)'),
+        ...d('Title of the table (default: WAR)', 'Título de la tabla (por defecto, WAR)'),
         type: 3,
         max_length: 60,
+      },
+      {
+        name: 'design',
+        ...d('Table design (default: Official)', 'Diseño de la tabla (por defecto, Oficial)'),
+        type: 3,
+        choices: DESIGN_CHOICES,
       },
     ],
   },

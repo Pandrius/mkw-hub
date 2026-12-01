@@ -252,13 +252,34 @@ describe('/table', () => {
           {
             title: 'MKH vs ABC',
             description: expect.stringContaining('**MKH** 155 – 87 **ABC**  (+68)'),
-            image: { url: expect.stringContaining('https://mkw-hub.vercel.app/api/og?kind=table&d=') },
-            author: { name: 'MKH · MKW Hub', icon_url: expect.stringContaining('/api/logo?u=') },
+            image: { url: expect.stringContaining('/api/table?d=') },
+            author: { name: 'MKH · MKW Hub' },
             footer: { text: 'ABC · Alphabet' },
           },
         ],
       },
     })
+  })
+
+  it('la imagen lleva el diseño oficial por defecto y el logo del equipo', async () => {
+    const { store } = memoryStore()
+    const res = await handleInteraction(command('table', [opt('players', 'A 10')]), store, SITE)
+    const image = new URL((res as { data: { embeds: { image: { url: string } }[] } }).data.embeds[0].image.url)
+    expect(image.origin + image.pathname).toBe('https://mkw-hub.vercel.app/api/table')
+    expect(image.searchParams.get('design')).toBe('official')
+    expect(image.searchParams.get('lang')).toBe('es')
+    expect(image.searchParams.get('lh')).toBe('https://www.mkcentral.com/logo/10.png')
+  })
+
+  it('el diseño se elige con design y el enlace al editor lo lleva', async () => {
+    const { store } = memoryStore()
+    const res = await handleInteraction(command('table', [opt('players', 'A 10'), opt('design', 'versus')]), store, SITE)
+    expect(res).toMatchObject({ data: { embeds: [{ image: { url: expect.stringContaining('&design=versus&') } }] } })
+    const d = new URL((res as { data: { embeds: { url: string }[] } }).data.embeds[0].url).searchParams.get('d')!
+    expect(JSON.parse(Buffer.from(d.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString()).d.p).toBe('versus')
+    // Un diseño que no existe cae al oficial
+    const bad = await handleInteraction(command('table', [opt('players', 'A 10'), opt('design', 'nope')]), store, SITE)
+    expect(bad).toMatchObject({ data: { embeds: [{ image: { url: expect.stringContaining('&design=official&') } }] } })
   })
 
   it('acepta el equipo elegido en el autocompletado y textos libres como tag', async () => {
