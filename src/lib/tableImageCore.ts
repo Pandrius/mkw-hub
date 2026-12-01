@@ -281,7 +281,12 @@ const footerHeight = (style: PresetStyle): number => ({ standard: 56, elegant: 7
 // ───────────────────────── Equipos y marcador ─────────────────────────
 
 /** Logo utilizable: existe y tiene tamaño */
-const usable = (img: LogoImage | null | undefined): img is LogoImage => !!img && img.width > 0 && img.height > 0
+/** Tamaño real de un logo: el natural si es un <img> del navegador, el de la imagen si viene del servidor */
+const logoSize = (img: LogoImage) => {
+  const el = img as Partial<HTMLImageElement>
+  return { w: el.naturalWidth || img.width, h: el.naturalHeight || img.height }
+}
+const usable = (img: LogoImage | null | undefined): img is LogoImage => !!img && logoSize(img).w > 0 && logoSize(img).h > 0
 
 /** Logo del equipo en un cuadro, ajustado sin deformar (igual que en la imagen de las wars) */
 function drawLogo(env: Env, img: LogoImage, x: number, y: number, size: number) {
@@ -289,9 +294,10 @@ function drawLogo(env: Env, img: LogoImage, x: number, y: number, size: number) 
   ctx.fillStyle = C.surface2
   ctx.fillRect(x, y, size, size)
   const box = size - 16
-  const ratio = Math.min(box / img.width, box / img.height)
-  const w = img.width * ratio
-  const h = img.height * ratio
+  const natural = logoSize(img)
+  const ratio = Math.min(box / natural.w, box / natural.h)
+  const w = natural.w * ratio
+  const h = natural.h * ratio
   ctx.drawImage(img as unknown as CanvasImageSource, x + (size - w) / 2, y + (size - h) / 2, w, h)
   ctx.strokeStyle = C.line
   ctx.lineWidth = 2

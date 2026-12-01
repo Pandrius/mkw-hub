@@ -14,6 +14,7 @@ import { getAllTeams, type TeamWithMembers } from '../lib/compare'
 import { rankTeams } from '../lib/search'
 import { buildTable, decodeWar, emptyWar, encodeWar, hasContent, lorenziFreeText, matchKnownTeams, MAX_SHARE_LENGTH, newPlayerId, tableText, type FreePlayer, type FreeTeam, type FreeWar } from '../lib/freeTable'
 import { renderTableImage, tableFileName, MIN_TABLE_DIM } from '../lib/tableImageDraw'
+import { loadTeamLogos, type WarImageLogos } from '../lib/warImageDraw'
 import { DEFAULT_DESIGN, parseDesign, type WarDesign } from '../lib/warDesign'
 import { lorenziEditorUrl } from '../lib/warTable'
 
@@ -87,6 +88,18 @@ export default function FreeTable() {
     }
   }, [])
 
+  // Logos de los equipos de la web elegidos en el buscador (como en la imagen de las wars); sin equipo elegido o sin logo, no hay
+  const [logos, setLogos] = useState<WarImageLogos>({ home: null, away: null })
+  const homeTeamId = war.home.teamId ?? null
+  const awayTeamId = war.away.teamId ?? null
+  useEffect(() => {
+    let cancelled = false
+    loadTeamLogos(homeTeamId, awayTeamId).then((l) => !cancelled && setLogos(l))
+    return () => {
+      cancelled = true
+    }
+  }, [homeTeamId, awayTeamId])
+
   const data = useMemo(() => buildTable(war), [war])
   const ready = hasContent(data)
 
@@ -102,7 +115,7 @@ export default function FreeTable() {
 
   const labels = useMemo(() => ({ player: t('event.player'), points: t('event.points'), war: 'WAR', place: (n: number) => ordinal(n, lang) }), [t, lang])
   const designKey = useMemo(() => JSON.stringify(design), [design])
-  const key = JSON.stringify({ data, labels }) + designKey
+  const key = JSON.stringify({ data, labels }) + designKey + (logos.home?.src ?? '') + '|' + (logos.away?.src ?? '')
 
   useEffect(() => {
     if (!ready) return
@@ -111,7 +124,7 @@ export default function FreeTable() {
     setFailed(false)
     // Un momento de espera: al escribir o arrastrar un color no se redibuja en cada pulsación
     const timer = setTimeout(() => {
-      renderTableImage(data, design, labels).then(
+      renderTableImage(data, design, labels, logos).then(
         (blob) => {
           objectUrl = URL.createObjectURL(blob)
           if (cancelled) URL.revokeObjectURL(objectUrl)
@@ -145,7 +158,7 @@ export default function FreeTable() {
     setNote(msg)
     setTimeout(() => setNote(null), ms)
   }
-  const blob = async () => renderTableImage(data, design, labels)
+  const blob = async () => renderTableImage(data, design, labels, logos)
 
   const copyImage = async () => {
     if (typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write) return flash(t('warImg.fallback'))
