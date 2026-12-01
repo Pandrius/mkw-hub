@@ -2,11 +2,19 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { EventDetail, EventPlayer, EventRace, GameEvent } from '../events'
 import { sanitizeEventDetail } from '../eventSanitize.js'
 import type { LoungeChange } from '../lounge.js'
+import { rankTeams } from '../teamRank.js'
 import { fetchTimeline } from '../timelineQuery.js'
 import type { BotStore, TeamRef } from './bot.js'
 
 type TeamRow = { id: number; name: string; tag: string; logo_url: string | null }
 const toTeamRef = (t: TeamRow): TeamRef => ({ id: t.id, name: t.name, tag: t.tag, logoUrl: t.logo_url })
+
+/** Equipos con el club al que pertenecen (para ordenar los resultados igual que el buscador de la web) */
+type SearchableTeam = TeamRow & { parent_name: string | null }
+
+/** Hay unos cientos de equipos: se cargan todos y se guardan un minuto, así el autocompletado (que Discord pide en cada letra) no consulta la base de datos cada vez */
+const TEAM_CACHE_MS = 60_000
+let teamCache: { at: number; rows: SearchableTeam[] } | null = null
 
 type LoungeAccountRow = {
   name: string
@@ -131,12 +139,15 @@ export function supabaseBotStore(db: SupabaseClient): BotStore {
       return (check(await db.from('teams').select('id, name, tag, logo_url').ilike('tag', pattern).limit(5)) as TeamRow[]).map(toTeamRef)
     },
 
+    // Como el buscador de la web (src/lib/teamRank.ts): primero el tag exacto, luego por nombre y por club, sin distinguir tildes
     async searchTeams(query) {
-      // En el filtro .or() las comas y paréntesis separan condiciones: se quitan, igual que los comodines de ilike
-      const safe = query.replace(/[,()\\%_*"']/g, ' ').replace(/\s+/g, ' ').trim()
-      if (!safe) return []
-      const rows = check(await db.from('teams').select('id, name, tag, logo_url').or(`name.ilike.%${safe}%,tag.ilike.%${safe}%`).order('name').limit(25)) as TeamRow[]
-      return rows.map(toTeamRef)
+      const q = query.trim()
+      if (!q) return []
+      if (!teamCache || Date.now() - teamCache.at > TEAM_CACHE_MS) {
+        const rows = check(await db.from('teams').select('id, name, tag, logo_url, parent_name').order('name').limit(5000)) as SearchableTeam[]
+        teamCache = { at: Date.now(), rows }
+      }
+      return rankTeams(q, teamCache.rows).slice(0, 25).map(toTeamRef)
     },
 
     async teamById(id) {

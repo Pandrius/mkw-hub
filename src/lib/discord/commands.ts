@@ -234,25 +234,27 @@ export const COMMANDS = [
     ),
     options: [
       {
-        name: 'players',
-        ...d('Your team: "name points" separated by commas, e.g. Peckmat 85, Bob 70', 'Tu equipo: «nombre puntos» separados por comas, p. ej. Peckmat 85, Bob 70'),
+        name: 'team',
+        ...d('Your team: pick one or type any name or tag', 'Tu equipo: elige uno o escribe cualquier nombre o tag'),
         type: 3,
         required: true,
-        max_length: 600,
-      },
-      {
-        name: 'team',
-        ...d('Your team (name or tag; default: your first MKW Hub team)', 'Tu equipo (nombre o tag; por defecto, tu primer equipo de MKW Hub)'),
-        type: 3,
         autocomplete: true,
         max_length: 60,
       },
       {
         name: 'opponent',
-        ...d('Opponent team (name or tag)', 'Equipo rival (nombre o tag)'),
+        ...d('Opponent team: pick one or type any name or tag', 'Equipo rival: elige uno o escribe cualquier nombre o tag'),
         type: 3,
+        required: true,
         autocomplete: true,
         max_length: 60,
+      },
+      {
+        name: 'players',
+        ...d('Your team: "name points" separated by commas, e.g. Peckmat 85, Bob 70', 'Tu equipo: «nombre puntos» separados por comas, p. ej. Peckmat 85, Bob 70'),
+        type: 3,
+        required: true,
+        max_length: 600,
       },
       {
         name: 'opponent_players',

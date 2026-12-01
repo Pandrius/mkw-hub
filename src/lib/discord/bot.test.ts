@@ -242,7 +242,7 @@ describe('/table', () => {
   it('hace la tabla con el tag y el logo del equipo, y el enlace al editor', async () => {
     const { store } = memoryStore()
     const res = await handleInteraction(
-      command('table', [opt('players', 'Peckmat 85, Bob = 70'), opt('opponent', 'abc'), opt('opponent_players', 'X 15+12+10, Y 50')]),
+      command('table', [opt('team', 'team:10'), opt('opponent', 'abc'), opt('players', 'Peckmat 85, Bob = 70'), opt('opponent_players', 'X 15+12+10, Y 50')]),
       store,
       SITE,
     )
@@ -263,7 +263,7 @@ describe('/table', () => {
 
   it('la imagen lleva el diseño oficial por defecto y el logo del equipo', async () => {
     const { store } = memoryStore()
-    const res = await handleInteraction(command('table', [opt('players', 'A 10')]), store, SITE)
+    const res = await handleInteraction(command('table', [opt('team', 'team:10'), opt('opponent', 'abc'), opt('players', 'A 10')]), store, SITE)
     const image = new URL((res as { data: { embeds: { image: { url: string } }[] } }).data.embeds[0].image.url)
     expect(image.origin + image.pathname).toBe('https://mkw-hub.vercel.app/api/table')
     expect(image.searchParams.get('design')).toBe('official')
@@ -273,27 +273,27 @@ describe('/table', () => {
 
   it('el diseño se elige con design y el enlace al editor lo lleva', async () => {
     const { store } = memoryStore()
-    const res = await handleInteraction(command('table', [opt('players', 'A 10'), opt('design', 'versus')]), store, SITE)
+    const res = await handleInteraction(command('table', [opt('team', 'team:10'), opt('opponent', 'abc'), opt('players', 'A 10'), opt('design', 'versus')]), store, SITE)
     expect(res).toMatchObject({ data: { embeds: [{ image: { url: expect.stringContaining('&design=versus&') } }] } })
     const d = new URL((res as { data: { embeds: { url: string }[] } }).data.embeds[0].url).searchParams.get('d')!
     expect(JSON.parse(Buffer.from(d.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString()).d.p).toBe('versus')
     // Un diseño que no existe cae al oficial
-    const bad = await handleInteraction(command('table', [opt('players', 'A 10'), opt('design', 'nope')]), store, SITE)
+    const bad = await handleInteraction(command('table', [opt('team', 'team:10'), opt('opponent', 'abc'), opt('players', 'A 10'), opt('design', 'nope')]), store, SITE)
     expect(bad).toMatchObject({ data: { embeds: [{ image: { url: expect.stringContaining('&design=official&') } }] } })
   })
 
   it('acepta el equipo elegido en el autocompletado y textos libres como tag', async () => {
     const { store } = memoryStore()
-    const res = await handleInteraction(command('table', [opt('players', 'A 10'), opt('team', 'team:20'), opt('opponent', 'RKL-2')]), store, SITE)
+    const res = await handleInteraction(command('table', [opt('team', 'team:20'), opt('opponent', 'RKL-2'), opt('players', 'A 10')]), store, SITE)
     expect(res).toMatchObject({ data: { embeds: [{ title: 'ABC vs RKL-2', author: { name: 'ABC · Alphabet' } }] } })
   })
 
   it('avisa si un jugador no tiene puntos o no hay equipo', async () => {
     const { store } = memoryStore()
-    const bad = await handleInteraction(command('table', [opt('players', 'Peckmat 85, Bob')]), store, SITE)
+    const bad = await handleInteraction(command('table', [opt('team', 'team:10'), opt('opponent', 'abc'), opt('players', 'Peckmat 85, Bob')]), store, SITE)
     expect(bad).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining('«Bob»') } })
-    const noTeam = await handleInteraction(command('table', [opt('players', 'A 10')], '222'), store, SITE)
-    expect(noTeam).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining('Indica tu equipo') } })
+    const noTeam = await handleInteraction(command('table', [opt('opponent', 'abc'), opt('players', 'A 10')]), store, SITE)
+    expect(noTeam).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining('Indica los dos equipos') } })
   })
 
   it('autocompleta equipos por nombre o tag, y los tuyos si no escribes nada', async () => {

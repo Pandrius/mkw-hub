@@ -1,4 +1,5 @@
 import { getTrack } from '../../data/tracks.js'
+import { normalize } from '../teamRank.js'
 import type { EventDetail, EventKind } from '../events'
 import type { TimedResult } from '../form'
 import { loungeEmbed, type LoungeSummary } from './loungeView.js'
@@ -450,9 +451,9 @@ async function resolveTeam(ctx: Ctx, raw: string | undefined): Promise<ResolvedT
     const team = await ctx.store.teamById(Number(byId[1]))
     if (team) return fromTeamRef(team)
   }
-  const lower = text.toLowerCase()
+  const wanted = normalize(text)
   const found = await ctx.store.searchTeams(text)
-  const exact = found.filter((t) => t.tag.toLowerCase() === lower || t.name.toLowerCase() === lower)
+  const exact = found.filter((t) => normalize(t.tag) === wanted || normalize(t.name) === wanted)
   const pick = exact.length === 1 ? exact[0] : exact.length === 0 && found.length === 1 ? found[0] : null
   return pick ? fromTeamRef(pick) : { tag: text.slice(0, 12), name: '', logoUrl: null }
 }
@@ -464,16 +465,9 @@ async function makeTable(ctx: Ctx, opts: Record<string, unknown>): Promise<Inter
   const awayPlayers = parseTablePlayers(str(opts.opponent_players))
   if (isParseError(awayPlayers)) throw new UserError(awayPlayers.error, awayPlayers.vars)
 
-  let home = await resolveTeam(ctx, str(opts.team))
-  if (!home) {
-    // Sin indicar equipo: el primero de quien escribe el comando (no hace falta tener cuenta si se indica uno)
-    const id = discordUserId(ctx.i)
-    const actor = id ? await ctx.store.profileForDiscord(id) : null
-    const mine = actor ? await ctx.store.teamsOf(actor) : []
-    if (mine.length === 0) throw new UserError('tableNeedsTeam')
-    home = fromTeamRef(mine[0])
-  }
-  const away = (await resolveTeam(ctx, str(opts.opponent))) ?? { tag: '', name: '', logoUrl: null }
+  // Los dos equipos son obligatorios (Discord ya lo exige; esto cubre un cliente que no lo haga): se elige uno de la web o se escribe cualquiera
+  const [home, away] = await Promise.all([resolveTeam(ctx, str(opts.team)), resolveTeam(ctx, str(opts.opponent))])
+  if (!home || !away) throw new UserError('tableNeedsTeam')
 
   const teamInput = (t: ResolvedTeam, players: TableTeamInput['players']): TableTeamInput => ({ ...t, players })
   const embed = tableEmbed(
