@@ -1,5 +1,5 @@
 import { loungeStatsFor, type LoungeCardLabels, type LoungeSummary } from '../loungeCard.js'
-import type { LastCardLabels, LastSummary } from '../loungeLast.js'
+import { RECENT_ROWS, type LastCardLabels, type LastSummary } from '../loungeLast.js'
 import { msg, type BotLang } from './messages.js'
 import type { Embed } from './types.js'
 
@@ -74,14 +74,16 @@ export function lastCardLabels(lang: BotLang, summary: Pick<LastSummary, 'events
     title: msg(lang, 'cardLast'),
     subtitle: msg(lang, 'cardLoungeSubtitle'),
     shown: msg(lang, 'cardShown', { n: summary.events.length, total: summary.total }),
+    history: msg(lang, 'cardHistoryLast', { n: summary.events.length }),
+    axis: msg(lang, 'cardEventsAxis'),
+    recent: msg(lang, 'cardRecent', { n: Math.min(RECENT_ROWS, summary.events.length) }),
     date: msg(lang, 'colDate'),
     tier: msg(lang, 'colTier'),
     score: msg(lang, 'colScore'),
     place: msg(lang, 'colPlace'),
     change: msg(lang, 'colChange'),
     mmr: msg(lang, 'colMmr'),
-    races: msg(lang, 'colRaces'),
-    partners: msg(lang, 'colPartners'),
+    partnersAvg: msg(lang, 'colPAvg'),
   }
 }
 

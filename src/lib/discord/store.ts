@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { EventDetail, EventPlayer, EventRace, GameEvent } from '../events'
 import { sanitizeEventDetail } from '../eventSanitize.js'
 import type { LoungeChange } from '../lounge.js'
-import { buildLastEvents, hubPositions, type RawHubEvent } from '../loungeLast.js'
+import { buildLastEvents } from '../loungeLast.js'
 import { rankTeams } from '../teamRank.js'
 import { fetchTimeline } from '../timelineQuery.js'
 import type { BotStore, TeamRef } from './bot.js'
@@ -156,8 +156,7 @@ export function supabaseBotStore(db: SupabaseClient): BotStore {
       return row ? toTeamRef(row) : null
     },
 
-    // Mesas oficiales del Lounge (lo que la web guarda en lounge_changes a partir de su API): no hace falta haberlas apuntado en la web.
-    // Si el evento sí está apuntado y enlazado con la mesa, se añade la posición de cada carrera.
+    // Mesas oficiales del Lounge (lo que la web guarda en lounge_changes a partir de su API): no hace falta haberlas apuntado en la web
     async lastLoungeEvents(profileId, count) {
       const [chRes, accRes, profRes] = await Promise.all([
         db.from('lounge_changes').select('*').eq('profile_id', profileId).eq('reason', 'Table').order('time', { ascending: false }).limit(5000),
@@ -167,24 +166,7 @@ export function supabaseBotStore(db: SupabaseClient): BotStore {
       const changes = (check(chRes) as LoungeChangeRow[]).map(toLoungeChange)
       const acc = check(accRes) as { mmr: number | null } | null
       const prof = check(profRes) as { username: string } | null
-      const shown = buildLastEvents(changes, new Map(), count)
-
-      // Posiciones carrera a carrera de los eventos apuntados que corresponden a las mesas que se van a enseñar
-      let positions = new Map<number, (number | null)[]>()
-      const ids = shown.events.map((e) => e.changeId)
-      if (ids.length > 0) {
-        const rows = check(
-          await db
-            .from('events')
-            .select('lounge_change_id, event_players!inner(id, profile_id), event_races(race_no, race_results(player_id, position))')
-            .eq('kind', 'lounge')
-            .eq('status', 'finished')
-            .eq('event_players.profile_id', profileId)
-            .in('lounge_change_id', ids),
-        ) as unknown as RawHubEvent[]
-        positions = hubPositions(rows)
-      }
-      const { events, total } = buildLastEvents(changes, positions, count)
+      const { events, total } = buildLastEvents(changes, count)
       return { name: prof?.username ?? profileId, mmr: acc?.mmr ?? null, total, events }
     },
 
