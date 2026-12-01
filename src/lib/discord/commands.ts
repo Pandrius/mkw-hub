@@ -271,13 +271,13 @@ export const COMMANDS = [
     ...base,
     name: 'table',
     ...d(
-      'Make a war table: team (tag and logo come from MKW Hub) and each player with their points',
-      'Crea la tabla de una war: equipo (tag y logo salen de MKW Hub) y cada jugador con sus puntos',
+      'Make a war table from both teams and each player’s points (sorted automatically)',
+      'Crea la tabla de una war con los dos equipos y los puntos de cada jugador (se ordena sola)',
     ),
     options: [
       {
         name: 'team',
-        ...d('Your team: pick one or type any name or tag', 'Tu equipo: elige uno o escribe cualquier nombre o tag'),
+        ...d('First team: pick one or type any name or tag', 'Primer equipo: elige uno o escribe cualquier nombre o tag'),
         type: 3,
         required: true,
         autocomplete: true,
@@ -293,15 +293,9 @@ export const COMMANDS = [
       },
       {
         name: 'players',
-        ...d('Your team: "name points" separated by commas, e.g. Peckmat 85, Bob 70', 'Tu equipo: «nombre puntos» separados por comas, p. ej. Peckmat 85, Bob 70'),
+        ...d('"name points" separated by commas: first team’s 6 first, then the opponent’s 6', '«nombre puntos» separados por comas: los 6 del primer equipo y luego los 6 del rival'),
         type: 3,
         required: true,
-        max_length: 600,
-      },
-      {
-        name: 'opponent_players',
-        ...d('Opponent: "name points" separated by commas', 'Rival: «nombre puntos» separados por comas'),
-        type: 3,
         max_length: 600,
       },
       {

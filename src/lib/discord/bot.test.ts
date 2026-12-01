@@ -362,7 +362,7 @@ describe('/table', () => {
   it('hace la tabla con el tag y el logo del equipo, y el enlace al editor', async () => {
     const { store } = memoryStore()
     const res = await handleInteraction(
-      command('table', [opt('team', 'team:10'), opt('opponent', 'abc'), opt('players', 'Peckmat 85, Bob = 70'), opt('opponent_players', 'X 15+12+10, Y 50')]),
+      command('table', [opt('team', 'team:10'), opt('opponent', 'abc'), opt('players', 'Peckmat 85, Bob = 70, C 1, D 1, E 1, F 1, X 15+12+10, Y 50')]),
       store,
       SITE,
     )
@@ -371,7 +371,7 @@ describe('/table', () => {
         embeds: [
           {
             title: 'MKH vs ABC',
-            description: expect.stringContaining('**MKH** 155 – 87 **ABC**  (+68)'),
+            description: expect.stringContaining('**MKH** 159 – 87 **ABC**  (+72)'),
             image: { url: expect.stringContaining('/api/table?d=') },
             author: { name: 'MKH · MKW Hub' },
             footer: { text: 'ABC · Alphabet' },
@@ -379,6 +379,20 @@ describe('/table', () => {
         ],
       },
     })
+  })
+
+  it('los 6 primeros son del primer equipo, el resto del rival, y hay un botón al editor de la web', async () => {
+    const { store } = memoryStore()
+    const res = await handleInteraction(
+      command('table', [opt('team', 'team:10'), opt('opponent', 'abc'), opt('players', 'a 10, b 20, c 30, d 5, e 5, f 5, g 7, h 9')]),
+      store,
+      SITE,
+    )
+    const data = (res as { data: { embeds: { url: string; description: string }[]; components: { components: { style: number; url: string; label: string }[] }[] } }).data
+    expect(data.embeds[0].description).toContain('**MKH** 75 – 16 **ABC**')
+    const button = data.components[0].components[0]
+    expect(button).toMatchObject({ style: 5, label: 'Abrir en el editor', url: data.embeds[0].url })
+    expect(button.url).toContain('https://mkw-hub.vercel.app/t?d=')
   })
 
   it('la imagen lleva el diseño oficial por defecto y el logo del equipo', async () => {

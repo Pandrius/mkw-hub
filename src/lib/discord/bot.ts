@@ -534,11 +534,12 @@ async function resolveTeam(ctx: Ctx, raw: string | undefined): Promise<ResolvedT
 }
 
 async function makeTable(ctx: Ctx, opts: Record<string, unknown>): Promise<InteractionResponse> {
-  const homePlayers = parseTablePlayers(str(opts.players))
-  if (isParseError(homePlayers)) throw new UserError(homePlayers.error, homePlayers.vars)
-  if (homePlayers.length === 0) throw new UserError('tableNoPlayers')
-  const awayPlayers = parseTablePlayers(str(opts.opponent_players))
-  if (isParseError(awayPlayers)) throw new UserError(awayPlayers.error, awayPlayers.vars)
+  // Una sola lista: los 6 primeros son del primer equipo y los siguientes (hasta 6) del rival; la tabla los ordena por puntos
+  const everyone = parseTablePlayers(str(opts.players))
+  if (isParseError(everyone)) throw new UserError(everyone.error, everyone.vars)
+  if (everyone.length === 0) throw new UserError('tableNoPlayers')
+  const homePlayers = everyone.slice(0, 6)
+  const awayPlayers = everyone.slice(6)
 
   // Los dos equipos son obligatorios (Discord ya lo exige; esto cubre un cliente que no lo haga): se elige uno de la web o se escribe cualquiera
   const [home, away] = await Promise.all([resolveTeam(ctx, str(opts.team)), resolveTeam(ctx, str(opts.opponent))])
@@ -551,7 +552,9 @@ async function makeTable(ctx: Ctx, opts: Record<string, unknown>): Promise<Inter
     ctx.siteUrl,
   )
   if (isParseError(embed)) throw new UserError(embed.error, embed.vars)
-  return reply({ embeds: [embed] })
+  // Botón para abrir la misma tabla en el editor de la web y retocarla
+  const components = embed.url ? [{ type: 1 as const, components: [{ type: 2 as const, style: 5, label: msg(ctx.lang, 'tableLink'), url: embed.url }] }] : undefined
+  return reply({ embeds: [embed], components })
 }
 
 // --- Autocompletado -----------------------------------------------------------------------------

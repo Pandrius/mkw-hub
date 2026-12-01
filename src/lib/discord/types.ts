@@ -71,7 +71,8 @@ export type Embed = {
   image?: { url: string }
 }
 
-export type Button = { type: 2; style: number; label: string; custom_id: string }
+/** Botón normal (custom_id) o de enlace (style 5, url) */
+export type Button = { type: 2; style: number; label: string; custom_id?: string; url?: string }
 export type ActionRow = { type: 1; components: Button[] }
 
 export type MessageData = {

@@ -1,7 +1,7 @@
 import { buildTable, encodeWar, isPointsExpression, MAX_SHARE_LENGTH, newPlayerId, type FreeTeam, type FreeWar } from '../freeTable.js'
 import { isAllowedLogoUrl } from '../logoProxy.js'
 import { PRESET_IDS } from '../warDesign.js'
-import { msg, type BotLang } from './messages.js'
+import type { BotLang } from './messages.js'
 import type { ParseError } from './parse.js'
 import type { Embed } from './types.js'
 
@@ -63,7 +63,7 @@ export function tableEmbed(req: TableRequest, lang: BotLang, siteUrl: string): E
   const link = `${siteUrl}/t?d=${d}`
   return {
     title: data.title || `${data.home.tag} vs ${data.away.tag}`,
-    description: `**${data.home.tag}** ${data.home.total} – ${data.away.total} **${data.away.tag}**  (${diff > 0 ? '+' : ''}${diff})\n[${msg(lang, 'tableLink')}](${link})`,
+    description: `**${data.home.tag}** ${data.home.total} – ${data.away.total} **${data.away.tag}**  (${diff > 0 ? '+' : ''}${diff})`,
     url: link,
     color: COLOR_TABLE,
     image: { url: image },
