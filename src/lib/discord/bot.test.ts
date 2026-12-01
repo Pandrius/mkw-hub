@@ -156,6 +156,10 @@ describe('handleInteraction', () => {
       SITE,
     )
     expect(done).toMatchObject({ type: ResponseType.UpdateMessage })
+    // Al terminar la war sale también la tabla (imagen) con los puntos de cada jugador
+    const embeds = (done as { data: { embeds: { image?: { url: string } }[] } }).data.embeds
+    expect(embeds).toHaveLength(2)
+    expect(embeds[1].image?.url).toContain('/api/table?d=')
     expect(events.get('ev-1')!.event.status).toBe('finished')
   })
 
@@ -186,11 +190,13 @@ describe('handleInteraction', () => {
     expect(events.get('ev-1')!.players.map((p) => p.name)).toEqual(['Peckmat'])
   })
 
-  it('las posiciones de una war llevan nombre y número; sin nombres da error', async () => {
+  it('las posiciones de una war valen solo con números (en orden de alineación) o con nombres', async () => {
     const { store } = memoryStore()
     await handleInteraction(event('start', [opt('kind', 'war'), opt('players', PLAYERS)]), store, SITE)
-    const bad = await handleInteraction(command('race', [opt('track', 'CC'), opt('positions', '1 2 3 4 5 6')]), store, SITE)
-    expect(bad).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining('no es una posición válida') } })
+    const numbers = await handleInteraction(command('race', [opt('track', 'CC'), opt('positions', '1 2 3 4 5 6')]), store, SITE)
+    expect(numbers).toMatchObject({ data: { content: expect.stringContaining('Carrera 1 guardada'), embeds: [{ title: expect.stringContaining('+40') }] } })
+    const named = await handleInteraction(command('race', [opt('track', 'rDKP'), opt('positions', 'tortelini 1 Bob 2 Carl 3 Dan 4 Eve 5 Fay 6')]), store, SITE)
+    expect(named).toMatchObject({ data: { content: expect.stringContaining('Carrera 2 guardada'), embeds: [{ fields: expect.arrayContaining([{ name: 'Carreras', value: expect.stringContaining('rDKP') }]) }] } })
     const noNumber = await handleInteraction(command('race', [opt('track', 'CC'), opt('positions', 'tortelini 1 Bob')]), store, SITE)
     expect(noNumber).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining('Falta la posición de «Bob»') } })
   })

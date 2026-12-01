@@ -23,6 +23,7 @@ import {
 import { helpEmbed } from './help.js'
 import { finishSummaryEmbed, scoreboardEmbed } from './render.js'
 import { asFilter, compareEmbed, selectTimeline, statsEmbed, trackEmbed } from './statsView.js'
+import { buildWarTable } from '../warTable.js'
 import { parseTablePlayers, tableEmbed, type TableTeamInput } from './tableView.js'
 import {
   EPHEMERAL,
@@ -267,7 +268,9 @@ async function onButton(ctx: Ctx): Promise<InteractionResponse> {
     const actor = await requireActor(ctx)
     await ctx.store.finishEvent(actor, eventId)
     const detail = await ctx.store.getEvent(eventId)
-    return update({ content: msg(ctx.lang, 'finished'), embeds: detail ? [boardFor(ctx, detail, [])] : [] })
+    // Al terminar una war se hace sola la tabla con los puntos de cada jugador
+    const table = detail ? await finalTable(ctx, detail).catch(() => null) : null
+    return update({ content: msg(ctx.lang, 'finished'), embeds: detail ? [boardFor(ctx, detail, []), ...(table ? [table] : [])] : [] })
   }
   if (action === 'delrace') {
     const raceNo = Number(extra)
@@ -286,6 +289,33 @@ async function onButton(ctx: Ctx): Promise<InteractionResponse> {
     return update({ content: msg(ctx.lang, 'eventDeleted'), embeds: [] })
   }
   throw new UserError('unknownCommand')
+}
+
+/** Tabla (imagen) de una war terminada: los jugadores con sus puntos, con tags y logos de los equipos de la web si los hay */
+async function finalTable(ctx: Ctx, detail: EventDetail): Promise<Embed | null> {
+  const { event, players, races } = detail
+  if (event.kind !== 'war' || races.length === 0) return null
+  const table = buildWarTable(players, races, event.opponent_players, event.penalties ?? [])
+  const [homeTeam, awayTeam] = await Promise.all([
+    event.team_id ? ctx.store.teamById(event.team_id) : null,
+    event.opponent_team_id ? ctx.store.teamById(event.opponent_team_id) : null,
+  ])
+  const homePlayers = table.players.filter((p) => p.races > 0).map((p) => ({ name: p.player.name, points: String(p.points) }))
+  // Los puntos de los ausentes (DC) van en una fila más, para que el total de la tabla sea el de la war
+  if (table.missingPoints) homePlayers.push({ name: 'DC', points: String(table.missingPoints) })
+  const awayPlayers = table.opponentPlayers.filter((p) => p.races > 0).map((p) => ({ name: p.name, points: String(p.points) }))
+  const side = (tag: string, fallback: string, team: TeamRef | null, list: TableTeamInput['players']): TableTeamInput => ({
+    tag: tag || team?.tag || fallback,
+    name: team?.name ?? '',
+    logoUrl: team?.logoUrl ?? null,
+    players: list,
+  })
+  const embed = tableEmbed(
+    { title: '', home: side(event.team_tag ?? '', 'Home', homeTeam, homePlayers), away: side(event.opponent_tag ?? '', 'Away', awayTeam, awayPlayers) },
+    ctx.lang,
+    ctx.siteUrl,
+  )
+  return isParseError(embed) ? null : embed
 }
 
 const confirmButtons = (ctx: Ctx, yesLabel: string, yesId: string, cancelId: string) => [
@@ -337,7 +367,7 @@ async function saveRace(ctx: Ctx, opts: Record<string, unknown>, fix: boolean): 
   const lineup = lineupPlayers(active.lineup, detail.players)
   const positions = str(opts.positions) ?? ''
   const parsed = isWar
-    ? parseWarPositions(positions, detail.players, missingAway)
+    ? parseWarPositions(positions, lineup, detail.players, missingAway)
     : parseLoungePosition(positions, detail.players[0]?.id ?? 0)
   if (isParseError(parsed)) throw new UserError(parsed.error, parsed.vars)
 

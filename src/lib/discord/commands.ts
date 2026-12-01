@@ -23,8 +23,8 @@ const trackOption = {
 const positionsOption = {
   name: 'positions',
   ...d(
-    'War: each player and position, "name 1 name 5…" (leave out absent players). Lounge: your position',
-    'War: cada jugador con su posición, "nombre 1 nombre 5…" (omite a los ausentes). Lounge: tu posición',
+    'War: "1 3 5 7 9 11" (x = absent) or "name 1 name 5…". Lounge: your position',
+    'War: "1 3 5 7 9 11" (x = ausente) o "nombre 1 nombre 5…". Lounge: tu posición',
   ),
   type: 3,
   required: true,

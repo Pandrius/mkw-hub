@@ -28,8 +28,19 @@ describe('parsePlayerList', () => {
 })
 
 describe('parseWarPositions', () => {
+  it('solo con posiciones, en orden de alineación (x = ausente, también con comas)', () => {
+    expect(parseWarPositions('1 3 5 7 9 11', lineup, all)).toEqual({
+      missingHome: 0,
+      results: [1, 3, 5, 7, 9, 11].map((position, i) => ({ player_id: i + 1, position })),
+    })
+    expect(parseWarPositions('1,2, x, 4 6 8', lineup, all)).toMatchObject({ missingHome: 1, results: [{ player_id: 1 }, { player_id: 2 }, { player_id: 4 }, { player_id: 5 }, { player_id: 6 }] })
+    expect(parseWarPositions('1 2 3', lineup, all)).toMatchObject({ error: 'posCount' })
+    expect(parseWarPositions('1 x x x 5 6', lineup, all)).toEqual({ error: 'posMissing' })
+    expect(parseWarPositions('1 1 3 4 5 6', lineup, all)).toMatchObject({ error: 'posRepeated' })
+  })
+
   it('lee "nombre número nombre número"', () => {
-    const r = parseWarPositions('tortelini 1 Bob 3 Carl 5 Dan 7 Eve 9 Fay 11', all)
+    const r = parseWarPositions('tortelini 1 Bob 3 Carl 5 Dan 7 Eve 9 Fay 11', lineup, all)
     expect(r).toEqual({
       missingHome: 0,
       results: [1, 3, 5, 7, 9, 11].map((position, i) => ({ player_id: i + 1, position })),
@@ -37,39 +48,38 @@ describe('parseWarPositions', () => {
   })
 
   it('no distingue mayúsculas, acepta comas y = o :, y vale cualquier jugador del evento', () => {
-    const r = parseWarPositions('Gus=2, tortelini: 1, bob 3, CARL,4 dan 5 eve 6', all)
+    const r = parseWarPositions('Gus=2, tortelini: 1, bob 3, CARL,4 dan 5 eve 6', lineup, all)
     expect(r).toMatchObject({ missingHome: 0 })
     expect(r).toHaveProperty('results', expect.arrayContaining([{ player_id: 7, position: 2 }, { player_id: 1, position: 1 }]))
     expect(r).toHaveProperty('results.length', 6)
   })
 
   it('quien no sale en la lista cuenta como ausente', () => {
-    const r = parseWarPositions('tortelini 1 Bob 2 Dan 4 Eve 5 Fay 6', all)
+    const r = parseWarPositions('tortelini 1 Bob 2 Dan 4 Eve 5 Fay 6', lineup, all)
     expect(r).toMatchObject({ missingHome: 1 })
-    expect(parseWarPositions('tortelini 1 Bob 2 Dan 4 Eve 5', all)).toMatchObject({ missingHome: 2 })
+    expect(parseWarPositions('tortelini 1 Bob 2 Dan 4 Eve 5', lineup, all)).toMatchObject({ missingHome: 2 })
   })
 
   it('valida lo escrito: vacío, solo números, nombre sin número, desconocidos, repetidos, rango y ausentes', () => {
-    expect(parseWarPositions('', all)).toEqual({ error: 'posEmpty' })
-    expect(parseWarPositions('1 3 5 7 9 11', all)).toMatchObject({ error: 'posBadToken', vars: { token: '1' } })
-    expect(parseWarPositions('tortelini 1 Bob', all)).toMatchObject({ error: 'posNoNumber', vars: { name: 'Bob' } })
-    expect(parseWarPositions('Zoe 1', all)).toMatchObject({ error: 'posUnknownPlayer', vars: { name: 'Zoe' } })
-    expect(parseWarPositions('Bob 1, bob 2', all)).toMatchObject({ error: 'posRepeatedPlayer' })
-    expect(parseWarPositions('Bob 13', all)).toMatchObject({ error: 'posMissing' })
-    expect(parseWarPositions('tortelini 1 Bob 2 Carl 3 Dan 4 Eve 5 Fay 13', all)).toMatchObject({ error: 'posRange', vars: { pos: 13 } })
-    expect(parseWarPositions('tortelini 1 Bob 1 Carl 3 Dan 4 Eve 5 Fay 6', all)).toMatchObject({ error: 'posRepeated', vars: { pos: 1 } })
-    expect(parseWarPositions('tortelini 1 Bob 2 Carl 3', all)).toEqual({ error: 'posMissing' })
-    expect(parseWarPositions('tortelini 1 Bob 2 Carl 3 Dan 4 Eve 5 Fay 6 Gus 7', all)).toMatchObject({ error: 'posCount' })
+    expect(parseWarPositions('', lineup, all)).toEqual({ error: 'posEmpty' })
+    expect(parseWarPositions('tortelini 1 Bob', lineup, all)).toMatchObject({ error: 'posNoNumber', vars: { name: 'Bob' } })
+    expect(parseWarPositions('Zoe 1', lineup, all)).toMatchObject({ error: 'posUnknownPlayer', vars: { name: 'Zoe' } })
+    expect(parseWarPositions('Bob 1, bob 2', lineup, all)).toMatchObject({ error: 'posRepeatedPlayer' })
+    expect(parseWarPositions('Bob 13', lineup, all)).toMatchObject({ error: 'posMissing' })
+    expect(parseWarPositions('tortelini 1 Bob 2 Carl 3 Dan 4 Eve 5 Fay 13', lineup, all)).toMatchObject({ error: 'posRange', vars: { pos: 13 } })
+    expect(parseWarPositions('tortelini 1 Bob 1 Carl 3 Dan 4 Eve 5 Fay 6', lineup, all)).toMatchObject({ error: 'posRepeated', vars: { pos: 1 } })
+    expect(parseWarPositions('tortelini 1 Bob 2 Carl 3', lineup, all)).toEqual({ error: 'posMissing' })
+    expect(parseWarPositions('tortelini 1 Bob 2 Carl 3 Dan 4 Eve 5 Fay 6 Gus 7', lineup, all)).toMatchObject({ error: 'posCount' })
   })
 
   it('en carreras de 11 o 10 la posición máxima baja', () => {
     // Falta uno nuestro → 11 jugadores: el 12 ya no vale
-    expect(parseWarPositions('tortelini 1 Bob 2 Dan 4 Eve 5 Fay 12', all)).toMatchObject({ error: 'posRange', vars: { racers: 11 } })
-    expect(parseWarPositions('tortelini 1 Bob 2 Dan 4 Eve 5 Fay 11', all)).toMatchObject({ missingHome: 1 })
+    expect(parseWarPositions('tortelini 1 Bob 2 Dan 4 Eve 5 Fay 12', lineup, all)).toMatchObject({ error: 'posRange', vars: { racers: 11 } })
+    expect(parseWarPositions('tortelini 1 Bob 2 Dan 4 Eve 5 Fay 11', lineup, all)).toMatchObject({ missingHome: 1 })
     // Faltan dos del rival → 10 jugadores
-    expect(parseWarPositions('tortelini 1 Bob 2 Carl 3 Dan 4 Eve 5 Fay 11', all, 2)).toMatchObject({ error: 'posRange', vars: { racers: 10 } })
+    expect(parseWarPositions('tortelini 1 Bob 2 Carl 3 Dan 4 Eve 5 Fay 11', lineup, all, 2)).toMatchObject({ error: 'posRange', vars: { racers: 10 } })
     // Uno nuestro y dos del rival: demasiados
-    expect(parseWarPositions('tortelini 1 Bob 2 Dan 4 Eve 5 Fay 6', all, 2)).toEqual({ error: 'posTotalMissing' })
+    expect(parseWarPositions('tortelini 1 Bob 2 Dan 4 Eve 5 Fay 6', lineup, all, 2)).toEqual({ error: 'posTotalMissing' })
   })
 })
 

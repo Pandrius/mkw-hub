@@ -46,26 +46,41 @@ export function pairNamePositions(input: string): { pairs: { name: string; posit
 }
 
 /**
- * Posiciones de una carrera de war: cada jugador con su puesto, "nombre número nombre número"
- * (p. ej. "Peckmat 1 Bob 5 Carl 9"; también vale "Peckmat=1, Bob=5"). Quien no sale en la lista no corrió:
- * los ausentes del propio equipo se deducen (6 − resultados); los del rival vienen en `missingAway`.
+ * Posiciones de una carrera de war, de dos maneras:
+ * - Solo posiciones, en orden de alineación: "1 3 5 7 9 11" (también con comas; `x` o `-` = no corrió).
+ * - Con nombres, "nombre número nombre número" (p. ej. "Peckmat 1 Bob 5 Carl 9"; también "Peckmat=1, Bob=5"):
+ *   quien no sale en la lista no corrió.
+ * Los ausentes del propio equipo se deducen (6 − resultados); los del rival vienen en `missingAway`.
  */
-export function parseWarPositions(input: string, allPlayers: LineupPlayer[], missingAway = 0): ParsedRace | ParseError {
+export function parseWarPositions(input: string, lineup: LineupPlayer[], allPlayers: LineupPlayer[], missingAway = 0): ParsedRace | ParseError {
   const text = input.trim()
   if (!text) return { error: 'posEmpty' }
+
+  const results: ParsedRace['results'] = []
+  const tokens = text.split(/[\s,;]+/).filter(Boolean)
+  if (tokens.every((t) => /^(\d{1,2}|[xX-])$/.test(t))) {
+    // Solo posiciones: una por cada hueco de la alineación
+    if (tokens.length !== lineup.length) return { error: 'posCount', vars: { n: tokens.length, lineup: lineup.length } }
+    for (const [i, token] of tokens.entries()) if (/^\d/.test(token)) results.push({ player_id: lineup[i].id, position: Number(token) })
+    return finishRace(results, missingAway)
+  }
 
   const { pairs, pending, bad } = pairNamePositions(text)
   if (bad) return { error: 'posBadToken', vars: { token: bad } }
   if (pending) return { error: 'posNoNumber', vars: { name: pending } }
   if (pairs.length === 0) return { error: 'posEmpty' }
 
-  const results: ParsedRace['results'] = []
   for (const { name, position } of pairs) {
     const player = allPlayers.find((p) => sameName(p.name, name) || sameName(p.name, inGameName(name)))
     if (!player) return { error: 'posUnknownPlayer', vars: { name } }
     if (results.some((r) => r.player_id === player.id)) return { error: 'posRepeatedPlayer', vars: { name: player.name } }
     results.push({ player_id: player.id, position })
   }
+  return finishRace(results, missingAway)
+}
+
+/** Comprueba ausentes y posiciones de los resultados ya leídos */
+function finishRace(results: ParsedRace['results'], missingAway: number): ParsedRace | ParseError {
   if (results.length > TEAM_SIZE) return { error: 'posCount', vars: { n: results.length, lineup: TEAM_SIZE } }
 
   const missingHome = TEAM_SIZE - results.length
