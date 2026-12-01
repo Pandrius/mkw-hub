@@ -13,6 +13,10 @@ const TEAMS: TeamRef[] = [
   { id: 20, name: 'Alphabet', tag: 'ABC', logoUrl: null },
 ]
 
+type StoredTime = { profileId: string; trackId: string; category: 'race' | 'flap'; nita: boolean; timeMs: number; playerName: string }
+/** Miembros (perfiles) de los equipos de prueba */
+const TEAM_MEMBERS: Record<number, string[]> = { 10: ['profile-1', 'profile-2'] }
+
 function memoryStore(
   linked: Record<string, string> = { '111': 'profile-1' },
   timelines: Record<string, TimedResult[]> = {},
@@ -24,6 +28,7 @@ function memoryStore(
   const events = new Map<string, EventDetail>()
   let nextPlayer = 1
   let nextRace = 1
+  let times: StoredTime[] = []
 
   const store: BotStore = {
     profileForDiscord: async (id) => linked[id] ?? null,
@@ -94,6 +99,22 @@ function memoryStore(
       ev.races = [...ev.races.filter((r) => r.race_no !== raceNo), race].sort((a, b) => a.race_no - b.race_no)
     },
     timeline: async (profileId) => timelines[profileId] ?? [],
+    async setTime(actor, t) {
+      const same = (r: StoredTime) => r.profileId === actor && r.trackId === t.trackId && r.category === t.category && r.nita === t.nita
+      const prev = times.filter(same).reduce<number | null>((m, r) => (m === null || r.timeMs < m ? r.timeMs : m), null)
+      times = times.filter((r) => !same(r))
+      times.push({ profileId: actor, trackId: t.trackId, category: t.category, nita: t.nita, timeMs: t.timeMs, playerName: names[actor] ?? actor })
+      return prev
+    },
+    async deleteTime(actor, trackId, category, nita) {
+      const mine = times.filter((r) => r.profileId === actor && r.trackId === trackId && r.category === category && r.nita === nita)
+      times = times.filter((r) => !mine.includes(r))
+      return mine.length ? Math.min(...mine.map((r) => r.timeMs)) : null
+    },
+    timesOf: async (profileId, category, nita, trackId) =>
+      times.filter((r) => r.profileId === profileId && r.category === category && r.nita === nita && (!trackId || r.trackId === trackId)),
+    teamTimes: async (teamId, category, nita, trackId) =>
+      times.filter((r) => (TEAM_MEMBERS[teamId] ?? []).includes(r.profileId ?? '') && r.category === category && r.nita === nita && (!trackId || r.trackId === trackId)),
     profileName: async (profileId) => names[profileId] ?? profileId,
     async finishEvent(_actor, id) {
       const ev = events.get(id)!
@@ -537,5 +558,89 @@ describe('/last', () => {
     const { store } = memoryStore()
     const none = await handleInteraction(last(), store, SITE)
     expect(none).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining('todavía no tiene mesas del Lounge') } })
+  })
+})
+
+describe('contrarreloj', () => {
+  const people = { '111': 'profile-1', '222': 'profile-2' }
+  const names = { 'profile-1': 'Peckmat', 'profile-2': 'Bob' }
+  const flag = (name: string, value: boolean): CommandOption => ({ name, type: 5, value })
+  const call = (name: string, options: CommandOption[], user = '111') => command(name, options, user)
+
+  it('/time guarda el tiempo y uno nuevo sustituye al anterior', async () => {
+    const { store } = memoryStore(people, {}, names)
+    const first = await handleInteraction(call('time', [opt('track', 'rDKP'), opt('time', "1:23.456")]), store, SITE)
+    expect(first).toMatchObject({ data: { content: expect.stringContaining('1\'23"456') } })
+    const second = await handleInteraction(call('time', [opt('track', 'rDKP'), opt('time', '1:22.000')]), store, SITE)
+    expect(second).toMatchObject({ data: { content: expect.stringContaining('sustituye a 1\'23"456') } })
+    const shown = await handleInteraction(call('display_time', [opt('track', 'rDKP')]), store, SITE)
+    expect(shown).toMatchObject({ data: { embeds: [{ title: 'Peckmat · rDKP', description: expect.stringContaining('1\'22"000') }] } })
+  })
+
+  it('NITA y vuelta rápida son tiempos aparte', async () => {
+    const { store } = memoryStore(people, {}, names)
+    await handleInteraction(call('time', [opt('track', 'CC'), opt('time', '1:30.000')]), store, SITE)
+    await handleInteraction(call('time', [opt('track', 'CC'), opt('time', '1:20.000'), flag('nita', true)]), store, SITE)
+    await handleInteraction(call('time', [opt('track', 'CC'), opt('time', '0:35.500'), flag('flap', true)]), store, SITE)
+    const normal = await handleInteraction(call('display_time', [opt('track', 'CC')]), store, SITE)
+    expect(normal).toMatchObject({ data: { embeds: [{ description: expect.stringContaining('1\'30"000') }] } })
+    const nita = await handleInteraction(call('display_time', [opt('track', 'CC'), flag('nita', true)]), store, SITE)
+    expect(nita).toMatchObject({ data: { embeds: [{ description: expect.stringContaining('NITA') }] } })
+    const flap = await handleInteraction(call('display_time', [opt('track', 'CC'), flag('flap', true)]), store, SITE)
+    expect(flap).toMatchObject({ data: { embeds: [{ description: expect.stringContaining('0\'35"500') }] } })
+  })
+
+  it('valida el tiempo y la prueba', async () => {
+    const { store } = memoryStore(people, {}, names)
+    const bad = await handleInteraction(call('time', [opt('track', 'CC'), opt('time', 'rápido')]), store, SITE)
+    expect(bad).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining('No entiendo el tiempo') } })
+    const proof = await handleInteraction(call('time', [opt('track', 'CC'), opt('time', '1:30.000'), opt('proof', 'http://x.test')]), store, SITE)
+    expect(proof).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining('https://') } })
+  })
+
+  it('/display_time de otro jugador y de un equipo ordenado de mejor a peor', async () => {
+    const { store } = memoryStore(people, {}, names)
+    await handleInteraction(call('time', [opt('track', 'rDKP'), opt('time', '1:23.000')]), store, SITE)
+    await handleInteraction(call('time', [opt('track', 'rDKP'), opt('time', '1:20.500')], '222'), store, SITE)
+    const other = await handleInteraction(call('display_time', [opt('track', 'rDKP'), { name: 'player', type: 6, value: '222' }]), store, SITE)
+    expect(other).toMatchObject({ data: { embeds: [{ title: 'Bob · rDKP', description: expect.stringContaining('1\'20"500') }] } })
+    const team = await handleInteraction(call('display_time', [opt('track', 'rDKP'), opt('team', 'team:10')]), store, SITE)
+    const description = (team as { data: { embeds: { description: string }[] } }).data.embeds[0].description
+    expect(description.indexOf('Bob')).toBeGreaterThan(-1)
+    expect(description.indexOf('Bob')).toBeLessThan(description.indexOf('Peckmat'))
+  })
+
+  it('/display_all_times: el tuyo y, de un equipo, el mejor de cada pista con su jugador', async () => {
+    const { store } = memoryStore(people, {}, names)
+    await handleInteraction(call('time', [opt('track', 'rDKP'), opt('time', '1:23.000')]), store, SITE)
+    await handleInteraction(call('time', [opt('track', 'CC'), opt('time', '1:40.000')]), store, SITE)
+    await handleInteraction(call('time', [opt('track', 'rDKP'), opt('time', '1:20.500')], '222'), store, SITE)
+    const mine = await handleInteraction(call('display_all_times', []), store, SITE)
+    expect(mine).toMatchObject({ data: { embeds: [{ title: 'Peckmat · Carrera', description: expect.stringContaining('2 de') }] } })
+    const team = await handleInteraction(call('display_all_times', [opt('team', 'team:10')]), store, SITE)
+    const description = (team as { data: { embeds: { description: string }[] } }).data.embeds[0].description
+    expect(description).toMatch(/rDKP\s+1'20"500\s+Bob/)
+    expect(description).toMatch(/CC\s+1'40"000\s+Peckmat/)
+  })
+
+  it('/delete_time borra el tuyo y avisa si no hay', async () => {
+    const { store } = memoryStore(people, {}, names)
+    await handleInteraction(call('time', [opt('track', 'CC'), opt('time', '1:30.000')]), store, SITE)
+    const done = await handleInteraction(call('delete_time', [opt('track', 'CC')]), store, SITE)
+    expect(done).toMatchObject({ data: { content: expect.stringContaining('Tiempo borrado') } })
+    const none = await handleInteraction(call('delete_time', [opt('track', 'CC')]), store, SITE)
+    expect(none).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining('ningún tiempo') } })
+    const empty = await handleInteraction(call('display_all_times', []), store, SITE)
+    expect(empty).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining('no tiene tiempos') } })
+  })
+
+  it('el buscador de equipos también sirve en display_time y display_all_times', async () => {
+    const { store } = memoryStore(people, {}, names)
+    const res = await handleInteraction(
+      { type: InteractionType.Autocomplete, member: { user: { id: '111' } }, data: { name: 'display_all_times', options: [{ name: 'team', type: 3, value: 'mkw', focused: true }] } },
+      store,
+      SITE,
+    )
+    expect((res as { data: { choices: { value: string }[] } }).data.choices.map((c) => c.value)).toContain('team:10')
   })
 })

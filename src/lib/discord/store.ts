@@ -6,6 +6,7 @@ import { buildLastEvents } from '../loungeLast.js'
 import { rankTeams } from '../teamRank.js'
 import { fetchTimeline } from '../timelineQuery.js'
 import type { BotStore, TeamRef } from './bot.js'
+import type { TimeRow } from './timeView.js'
 
 type TeamRow = { id: number; name: string; tag: string; logo_url: string | null }
 const toTeamRef = (t: TeamRow): TeamRef => ({ id: t.id, name: t.name, tag: t.tag, logoUrl: t.logo_url })
@@ -229,9 +230,49 @@ export function supabaseBotStore(db: SupabaseClient): BotStore {
 
     timeline: (profileId) => fetchTimeline(db, profileId),
 
+    // Contrarreloj: escribe en time_trials, la misma tabla que la web
+    setTime: (actor, t) =>
+      rpc<number | null>('bot_set_time', { actor, track_id: t.trackId, category: t.category, nita: t.nita, time_ms: t.timeMs, proof_url: t.proofUrl }),
+
+    deleteTime: (actor, trackId, category, nita) => rpc<number | null>('bot_delete_time', { actor, track_id: trackId, category, nita }),
+
+    timesOf: (profileId, category, nita, trackId) => fetchTimes(db, { profileIds: [profileId], category, nita, trackId }),
+
+    async teamTimes(teamId, category, nita, trackId) {
+      const members = check(await db.from('team_members').select('profile_id').eq('team_id', teamId)) as { profile_id: string }[]
+      return fetchTimes(db, { profileIds: members.map((m) => m.profile_id), category, nita, trackId })
+    },
+
     async profileName(profileId) {
       const row = check(await db.from('profiles').select('username').eq('id', profileId).maybeSingle()) as { username: string } | null
       return row?.username ?? profileId
     },
   }
+}
+
+type TimeTrialRow = { track_id: string; time_ms: number; player_name: string; profile_id: string | null }
+
+/** Tiempos de contrarreloj de unos perfiles en una categoría y modo (de una pista o de todas), paginados porque Supabase da 1000 filas como máximo */
+async function fetchTimes(
+  db: SupabaseClient,
+  q: { profileIds: string[]; category: 'race' | 'flap'; nita: boolean; trackId?: string },
+): Promise<TimeRow[]> {
+  if (q.profileIds.length === 0) return []
+  const PAGE = 1000
+  const out: TimeRow[] = []
+  for (let from = 0; from < 10 * PAGE; from += PAGE) {
+    let query = db
+      .from('time_trials')
+      .select('track_id, time_ms, player_name, profile_id')
+      .in('profile_id', q.profileIds)
+      .eq('category', q.category)
+      .eq('nita', q.nita)
+    if (q.trackId) query = query.eq('track_id', q.trackId)
+    const { data, error } = await query.order('id').range(from, from + PAGE - 1)
+    if (error) throw new Error(error.message)
+    const rows = data as TimeTrialRow[]
+    out.push(...rows.map((r) => ({ trackId: r.track_id, timeMs: r.time_ms, playerName: r.player_name, profileId: r.profile_id })))
+    if (rows.length < PAGE) break
+  }
+  return out
 }

@@ -83,7 +83,7 @@ describe('definición de comandos', () => {
   })
 
   it('el catálogo incluye lo esperado y las opciones obligatorias van antes que las opcionales', () => {
-    expect(COMMANDS.map((c) => c.name)).toEqual(['help', 'event', 'race', 'fix', 'sub', 'stats', 'last', 'table', 'delete', 'track', 'compare'])
+    expect(COMMANDS.map((c) => c.name)).toEqual(['help', 'event', 'race', 'fix', 'sub', 'stats', 'last', 'table', 'delete', 'time', 'display_time', 'display_all_times', 'delete_time', 'track', 'compare'])
     for (const c of COMMANDS as unknown as Def[]) {
       const flags = (c.options ?? []).filter((o) => o.type !== 1).map((o) => Boolean(o.required))
       expect(flags, c.name).toEqual([...flags].sort((a, b) => Number(b) - Number(a)))

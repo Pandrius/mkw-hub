@@ -99,6 +99,27 @@ const DESIGN_CHOICES = [
 
 const base = { type: 1, contexts: [0, 1], integration_types: [0] }
 
+// --- Contrarreloj -------------------------------------------------------------------------------
+const flapOption = {
+  name: 'flap',
+  ...d('Fast lap instead of the full race', 'Vuelta rápida en vez de la carrera completa'),
+  type: 5,
+}
+
+const nitaOption = {
+  name: 'nita',
+  ...d('NITA: no items', 'NITA: sin objetos'),
+  type: 5,
+}
+
+const teamTimesOption = {
+  name: 'team',
+  ...d('A team instead of a player: pick one from the list', 'Un equipo en vez de un jugador: elige uno de la lista'),
+  type: 3,
+  autocomplete: true,
+  max_length: 60,
+}
+
 export const COMMANDS = [
   {
     ...base,
@@ -329,6 +350,36 @@ export const COMMANDS = [
         ...d('Delete this channel’s event with all its races', 'Borra el evento de este canal con todas sus carreras'),
       },
     ],
+  },
+  {
+    ...base,
+    name: 'time',
+    ...d('Save your time on a track (it replaces the one you had)', 'Guarda tu tiempo en una pista (sustituye al que tuvieras)'),
+    options: [
+      trackOption,
+      { name: 'time', ...d('Your time, e.g. 1:23.456', 'Tu tiempo, p. ej. 1:23.456'), type: 3, required: true, max_length: 20 },
+      flapOption,
+      nitaOption,
+      { name: 'proof', ...d('Link to the proof (https://…)', 'Enlace a la prueba (https://…)'), type: 3, max_length: 300 },
+    ],
+  },
+  {
+    ...base,
+    name: 'display_time',
+    ...d('A time on one track: yours, another player’s or a team’s ranking', 'Un tiempo en una pista: el tuyo, el de otro jugador o el ranking de un equipo'),
+    options: [trackOption, playerOption, teamTimesOption, flapOption, nitaOption],
+  },
+  {
+    ...base,
+    name: 'display_all_times',
+    ...d('All your times (or another player’s); for a team, its best time on each track', 'Todos tus tiempos (o los de otro jugador); de un equipo, su mejor tiempo en cada pista'),
+    options: [playerOption, teamTimesOption, flapOption, nitaOption],
+  },
+  {
+    ...base,
+    name: 'delete_time',
+    ...d('Delete your time on a track', 'Borra tu tiempo en una pista'),
+    options: [trackOption, flapOption, nitaOption],
   },
   {
     ...base,

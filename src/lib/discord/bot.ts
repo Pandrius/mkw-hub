@@ -1,5 +1,6 @@
 import { getTrack } from '../../data/tracks.js'
 import { normalize } from '../teamRank.js'
+import { formatTime, parseTime } from '../time.js'
 import type { EventDetail, EventKind } from '../events'
 import type { TimedResult } from '../form'
 import { DEFAULT_LAST, type LastSummary } from '../loungeLast.js'
@@ -25,6 +26,7 @@ import { finishSummaryEmbed, scoreboardEmbed } from './render.js'
 import { asFilter, compareEmbed, selectTimeline, statsEmbed, trackEmbed } from './statsView.js'
 import { buildWarTable } from '../warTable.js'
 import { parseTablePlayers, tableEmbed, type TableTeamInput } from './tableView.js'
+import { allTimesEmbed, categoryOf, modeLabel, playerTimeEmbed, teamTimeEmbed, trackLabel, type TimeRow, type TtCategory, type TtMode } from './timeView.js'
 import {
   EPHEMERAL,
   InteractionType,
@@ -98,6 +100,14 @@ export interface BotStore {
   timeline(profileId: string): Promise<TimedResult[]>
   /** Nombre de usuario del perfil en MKW Hub */
   profileName(profileId: string): Promise<string>
+  /** Guarda el tiempo del usuario sustituyendo al que tuviera en esa pista y modo; devuelve el anterior (null si no había) */
+  setTime(actor: string, t: { trackId: string; category: TtCategory; nita: boolean; timeMs: number; proofUrl: string | null }): Promise<number | null>
+  /** Borra el tiempo del usuario en esa pista y modo; devuelve el que tenía (null si no tenía) */
+  deleteTime(actor: string, trackId: string, category: TtCategory, nita: boolean): Promise<number | null>
+  /** Tiempos de un perfil (de una pista o de todas) */
+  timesOf(profileId: string, category: TtCategory, nita: boolean, trackId?: string): Promise<TimeRow[]>
+  /** Tiempos de los miembros de un equipo (de una pista o de todas) */
+  teamTimes(teamId: number, category: TtCategory, nita: boolean, trackId?: string): Promise<TimeRow[]>
 }
 
 export type BotOptions = { siteUrl: string }
@@ -509,6 +519,91 @@ async function showCompare(ctx: Ctx, opts: Record<string, unknown>): Promise<Int
   return reply({ embeds: [compareEmbed({ name: myName, rows: a }, { name: other.name, rows: b }, ctx.lang, ctx.siteUrl, filter, last)] })
 }
 
+// --- Contrarreloj: /time, /display_time, /display_all_times y /delete_time ---------------------------
+const modeOpts = (opts: Record<string, unknown>): TtMode => ({ flap: opts.flap === true, nita: opts.nita === true })
+
+function requireTrack(opts: Record<string, unknown>) {
+  const track = findTrack(str(opts.track))
+  if (!track) throw new UserError('unknownTrack', { track: str(opts.track) ?? '' })
+  return track
+}
+
+/** Equipo elegido en el buscador (team:<id>) o escrito: el único cuyo tag o nombre coincide */
+async function teamOfOption(ctx: Ctx, opts: Record<string, unknown>): Promise<TeamRef | null> {
+  const raw = str(opts.team)?.trim()
+  if (!raw) return null
+  const byId = /^team:(\d+)$/.exec(raw)
+  if (byId) {
+    const team = await ctx.store.teamById(Number(byId[1]))
+    if (team) return team
+  }
+  const wanted = normalize(raw)
+  const found = await ctx.store.searchTeams(raw)
+  const exact = found.filter((t) => normalize(t.tag) === wanted || normalize(t.name) === wanted)
+  const pick = exact.length === 1 ? exact[0] : exact.length === 0 && found.length === 1 ? found[0] : null
+  if (!pick) throw new UserError('teamNotFound')
+  return pick
+}
+
+const teamLabel = (t: TeamRef) => (t.name && t.name.toLowerCase() !== t.tag.toLowerCase() ? `${t.tag} · ${t.name}` : t.tag)
+
+async function setTime(ctx: Ctx, opts: Record<string, unknown>): Promise<InteractionResponse> {
+  const actor = await requireActor(ctx)
+  const track = requireTrack(opts)
+  const raw = str(opts.time) ?? ''
+  const timeMs = parseTime(raw)
+  if (timeMs === null) throw new UserError('timeBad', { time: raw })
+  if (timeMs < 1000 || timeMs > 3_600_000) throw new UserError('timeRange')
+  const proof = str(opts.proof)?.trim() || null
+  if (proof && !/^https:\/\//i.test(proof)) throw new UserError('timeBadProof')
+
+  const mode = modeOpts(opts)
+  const old = await ctx.store.setTime(actor, { trackId: track.id, category: categoryOf(mode), nita: mode.nita, timeMs, proofUrl: proof })
+  const vars = { track: trackLabel(track.id), mode: modeLabel(ctx.lang, mode), time: formatTime(timeMs), old: old === null ? '' : formatTime(old) }
+  return reply({ content: msg(ctx.lang, old === null ? 'timeSaved' : 'timeReplaced', vars) })
+}
+
+async function showTime(ctx: Ctx, opts: Record<string, unknown>): Promise<InteractionResponse> {
+  const track = requireTrack(opts)
+  const mode = modeOpts(opts)
+  const team = await teamOfOption(ctx, opts)
+  const vars = { track: trackLabel(track.id), mode: modeLabel(ctx.lang, mode) }
+  if (team) {
+    const rows = await ctx.store.teamTimes(team.id, categoryOf(mode), mode.nita, track.id)
+    if (rows.length === 0) throw new UserError('timeNone', { ...vars, name: teamLabel(team) })
+    return reply({ embeds: [teamTimeEmbed(ctx.lang, teamLabel(team), track.id, mode, rows)] })
+  }
+  const subject = await subjectOf(ctx, opts)
+  const rows = await ctx.store.timesOf(subject.profileId, categoryOf(mode), mode.nita, track.id)
+  const best = rows.reduce<TimeRow | null>((b, r) => (!b || r.timeMs < b.timeMs ? r : b), null)
+  if (!best) throw new UserError('timeNone', { ...vars, name: subject.name })
+  return reply({ embeds: [playerTimeEmbed(ctx.lang, subject.name, track.id, mode, best)] })
+}
+
+async function showAllTimes(ctx: Ctx, opts: Record<string, unknown>): Promise<InteractionResponse> {
+  const mode = modeOpts(opts)
+  const team = await teamOfOption(ctx, opts)
+  if (team) {
+    const rows = await ctx.store.teamTimes(team.id, categoryOf(mode), mode.nita)
+    if (rows.length === 0) throw new UserError('timeNoneAny', { name: teamLabel(team), mode: modeLabel(ctx.lang, mode) })
+    return reply({ embeds: [allTimesEmbed(ctx.lang, teamLabel(team), mode, rows, true)] })
+  }
+  const subject = await subjectOf(ctx, opts)
+  const rows = await ctx.store.timesOf(subject.profileId, categoryOf(mode), mode.nita)
+  if (rows.length === 0) throw new UserError('timeNoneAny', { name: subject.name, mode: modeLabel(ctx.lang, mode) })
+  return reply({ embeds: [allTimesEmbed(ctx.lang, subject.name, mode, rows, false)] })
+}
+
+async function removeTime(ctx: Ctx, opts: Record<string, unknown>): Promise<InteractionResponse> {
+  const actor = await requireActor(ctx)
+  const track = requireTrack(opts)
+  const mode = modeOpts(opts)
+  const vars = { track: trackLabel(track.id), mode: modeLabel(ctx.lang, mode) }
+  const old = await ctx.store.deleteTime(actor, track.id, categoryOf(mode), mode.nita)
+  if (old === null) throw new UserError('timeNothingToDelete', vars)
+  return reply({ content: msg(ctx.lang, 'timeDeleted', { ...vars, old: formatTime(old) }) })
+}
+
 // --- /table ---------------------------------------------------------------------------------------
 type ResolvedTeam = { tag: string; name: string; logoUrl: string | null }
 
@@ -564,7 +659,8 @@ async function autocomplete(ctx: Ctx): Promise<InteractionResponse> {
   let choices: { name: string; value: string }[] = []
   const teamField =
     (ctx.i.data?.name === 'table' && (focused?.name === 'team' || focused?.name === 'opponent')) ||
-    (ctx.i.data?.name === 'event' && focused?.name === 'opponent')
+    (ctx.i.data?.name === 'event' && focused?.name === 'opponent') ||
+    ((ctx.i.data?.name === 'display_time' || ctx.i.data?.name === 'display_all_times') && focused?.name === 'team')
   if (focused && teamField) {
     try {
       const q = (str(focused.value) ?? '').trim()
@@ -629,6 +725,10 @@ export async function handleInteraction(i: Interaction, store: BotStore, options
     if (name === 'track') return await showTrack(ctx, optionsOf(top))
     if (name === 'compare') return await showCompare(ctx, optionsOf(top))
     if (name === 'table') return await makeTable(ctx, optionsOf(top))
+    if (name === 'time') return await setTime(ctx, optionsOf(top))
+    if (name === 'display_time') return await showTime(ctx, optionsOf(top))
+    if (name === 'display_all_times') return await showAllTimes(ctx, optionsOf(top))
+    if (name === 'delete_time') return await removeTime(ctx, optionsOf(top))
     if (name === 'event') {
       const sub = top[0]
       if (sub?.name === 'start') return await startEvent(ctx, optionsOf(sub.options))

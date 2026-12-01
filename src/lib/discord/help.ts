@@ -22,8 +22,11 @@ const COLOR_HELP = 0xffd500
 const GROUPS = {
   record: ['event', 'race', 'fix', 'sub', 'delete'],
   stats: ['stats', 'last', 'track', 'compare'],
+  times: ['time', 'display_time', 'display_all_times', 'delete_time'],
   other: ['table', 'help'],
 } as const
+
+const HELP_GROUP_KEY = { record: 'helpGroupRecord', stats: 'helpGroupStats', times: 'helpGroupTimes', other: 'helpGroupOther' } as const
 
 const text = (o: OptionDef, lang: BotLang) => (lang === 'es' ? (o.description_localizations?.['es-ES'] ?? o.description) : o.description)
 
@@ -43,7 +46,7 @@ function lines(command: CommandDef, lang: BotLang): string[] {
 export function helpEmbed(lang: BotLang, siteUrl: string): Embed {
   const all = COMMANDS as unknown as CommandDef[]
   const fields: EmbedField[] = (Object.keys(GROUPS) as (keyof typeof GROUPS)[]).map((group) => ({
-    name: msg(lang, group === 'record' ? 'helpGroupRecord' : group === 'stats' ? 'helpGroupStats' : 'helpGroupOther'),
+    name: msg(lang, HELP_GROUP_KEY[group]),
     value: GROUPS[group]
       .flatMap((name) => all.filter((c) => c.name === name).flatMap((c) => lines(c, lang)))
       .join('\n\n')
