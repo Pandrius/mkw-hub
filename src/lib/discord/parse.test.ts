@@ -83,6 +83,41 @@ describe('parseWarPositions', () => {
   })
 })
 
+describe('parseWarPositions con los jugadores del rival', () => {
+  const rivals = ['R1', 'R2', 'R3', 'R4', 'R5', 'R6']
+  const mine = 'tortelini 1 Bob 3 Carl 5 Dan 7 Eve 9 Fay 11'
+
+  it('apunta las posiciones de los rivales por nombre', () => {
+    const r = parseWarPositions(mine + ' r1 2 R2 4 R3 6 R4 8 R5 10 R6 12', lineup, all, 0, rivals)
+    expect(r).toMatchObject({ missingHome: 0 })
+    expect(r).toHaveProperty('opponentResults', [2, 4, 6, 8, 10, 12].map((position, i) => ({ name: 'R' + (i + 1), position })))
+  })
+
+  it('con ausentes del rival hacen falta solo los que corren', () => {
+    const r = parseWarPositions(mine + ' R1 2 R2 4 R3 6 R4 8 R5 10', lineup, all, 1, rivals)
+    expect(r).toMatchObject({ missingHome: 0, opponentResults: expect.any(Array) })
+    expect(parseWarPositions(mine + ' R1 2 R2 4 R3 6 R4 8 R5 10', lineup, all, 0, rivals)).toMatchObject({ error: 'posRivalCount', vars: { n: 5, expected: 6 } })
+  })
+
+  it('las posiciones no pueden repetirse entre los dos equipos y se comprueba el rango', () => {
+    expect(parseWarPositions(mine + ' R1 1 R2 4 R3 6 R4 8 R5 10 R6 12', lineup, all, 0, rivals)).toMatchObject({ error: 'posRepeated', vars: { pos: 1 } })
+    expect(parseWarPositions(mine + ' R1 2 R2 4 R3 6 R4 8 R5 10 R6 13', lineup, all, 0, rivals)).toMatchObject({ error: 'posRange' })
+  })
+
+  it('sin rivales nombrados no hay opponentResults', () => {
+    expect(parseWarPositions(mine, lineup, all, 0, rivals)).not.toHaveProperty('opponentResults')
+  })
+
+  it('un nombre que no es de nadie sigue dando error', () => {
+    expect(parseWarPositions(mine + ' Zoe 2', lineup, all, 0, rivals)).toMatchObject({ error: 'posUnknownPlayer' })
+  })
+
+  it('el buscador sugiere también a los rivales', () => {
+    const out = positionChoices('r', lineup, rivals).map((c) => c.value)
+    expect(out).toContain('R3 ')
+  })
+})
+
 describe('positionChoices (buscador de nombres en /race)', () => {
   const values = (input: string | undefined) => positionChoices(input, lineup).map((c) => c.value)
 

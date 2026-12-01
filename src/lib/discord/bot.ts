@@ -57,6 +57,8 @@ export type CreateEventArgs = {
   teamName: string | null
   opponentTeamId: number | null
   opponentName: string | null
+  /** Nombres de los jugadores del rival (opcional: sin ellos no se apuntan sus posiciones ni hay tabla) */
+  opponentPlayers: string[]
 }
 
 /** Acceso a datos. `actor` es el id del perfil de MKW Hub de quien ejecuta el comando. */
@@ -80,6 +82,7 @@ export interface BotStore {
     missingHome: number,
     missingAway: number,
     isSection: boolean,
+    opponentResults: { name: string; position: number }[] | null,
   ): Promise<void>
   finishEvent(actor: string, eventId: string): Promise<void>
   deleteRace(actor: string, eventId: string, raceNo: number): Promise<void>
@@ -202,12 +205,17 @@ async function startEvent(ctx: Ctx, opts: Record<string, unknown>): Promise<Inte
     teamName: null,
     opponentTeamId: null,
     opponentName: null,
+    opponentPlayers: [],
   }
   if (kind === 'war') {
     // Como en la web: por defecto, el primer equipo del usuario; con tag, el suyo que coincida
     const tag = str(opts.tag)?.trim() ?? ''
-    const rival = str(opts.opponent)?.trim() ?? ''
-    const [mine, rivals] = await Promise.all([ctx.store.teamsOf(actor), rival ? ctx.store.teamsByTag(rival) : []])
+    const rawRival = str(opts.opponent)?.trim() ?? ''
+    // El rival puede venir del buscador (team:<id>) o escrito a mano (su tag)
+    const picked = /^team:(\d+)$/.exec(rawRival)
+    const pickedTeam = picked ? await ctx.store.teamById(Number(picked[1])) : null
+    const rival = pickedTeam ? pickedTeam.tag : rawRival
+    const [mine, rivals] = await Promise.all([ctx.store.teamsOf(actor), pickedTeam ? [pickedTeam] : rival ? ctx.store.teamsByTag(rival) : []])
     const team = tag ? mine.find((t) => t.tag.toLowerCase() === tag.toLowerCase()) : mine[0]
     const opponent = rivals.length === 1 && rivals[0].id !== team?.id ? rivals[0] : undefined
     Object.assign(args, {
@@ -217,6 +225,7 @@ async function startEvent(ctx: Ctx, opts: Record<string, unknown>): Promise<Inte
       teamName: team?.name ?? null,
       opponentTeamId: opponent?.id ?? null,
       opponentName: opponent?.name ?? null,
+      opponentPlayers: parsePlayerList(str(opts.opponent_players)).slice(0, 6),
     })
   }
 
@@ -295,6 +304,8 @@ async function onButton(ctx: Ctx): Promise<InteractionResponse> {
 async function finalTable(ctx: Ctx, detail: EventDetail): Promise<Embed | null> {
   const { event, players, races } = detail
   if (event.kind !== 'war' || races.length === 0) return null
+  // Sin los jugadores de los dos equipos en todas las carreras no hay tabla
+  if (races.some((r) => !r.opponent_results || r.opponent_results.length === 0)) return null
   const table = buildWarTable(players, races, event.opponent_players, event.penalties ?? [])
   const [homeTeam, awayTeam] = await Promise.all([
     event.team_id ? ctx.store.teamById(event.team_id) : null,
@@ -367,7 +378,7 @@ async function saveRace(ctx: Ctx, opts: Record<string, unknown>, fix: boolean): 
   const lineup = lineupPlayers(active.lineup, detail.players)
   const positions = str(opts.positions) ?? ''
   const parsed = isWar
-    ? parseWarPositions(positions, lineup, detail.players, missingAway)
+    ? parseWarPositions(positions, lineup, detail.players, missingAway, detail.event.opponent_players ?? [])
     : parseLoungePosition(positions, detail.players[0]?.id ?? 0)
   if (isParseError(parsed)) throw new UserError(parsed.error, parsed.vars)
 
@@ -375,7 +386,7 @@ async function saveRace(ctx: Ctx, opts: Record<string, unknown>, fix: boolean): 
   const existed = Boolean(previous)
   // Sin indicar `section`, una carrera corregida conserva si era tramo
   const section = typeof opts.section === 'boolean' ? opts.section : (previous?.is_section ?? false)
-  await ctx.store.saveRace(actor, detail.event.id, raceNo, track.id, parsed.results, parsed.missingHome, missingAway, section)
+  await ctx.store.saveRace(actor, detail.event.id, raceNo, track.id, parsed.results, parsed.missingHome, missingAway, section, parsed.opponentResults ?? null)
   const updated = (await ctx.store.getEvent(detail.event.id)) ?? detail
   return reply({
     content:
@@ -548,7 +559,10 @@ async function autocomplete(ctx: Ctx): Promise<InteractionResponse> {
   const all = [...(ctx.i.data?.options ?? []), ...(ctx.i.data?.options ?? []).flatMap((o) => o.options ?? [])]
   const focused = all.find((o) => o.focused)
   let choices: { name: string; value: string }[] = []
-  if ((focused?.name === 'team' || focused?.name === 'opponent') && ctx.i.data?.name === 'table') {
+  const teamField =
+    (ctx.i.data?.name === 'table' && (focused?.name === 'team' || focused?.name === 'opponent')) ||
+    (ctx.i.data?.name === 'event' && focused?.name === 'opponent')
+  if (focused && teamField) {
     try {
       const q = (str(focused.value) ?? '').trim()
       let teams: TeamRef[] = []
@@ -568,7 +582,7 @@ async function autocomplete(ctx: Ctx): Promise<InteractionResponse> {
   if (focused?.name === 'positions' && (ctx.i.data?.name === 'race' || ctx.i.data?.name === 'fix') && ctx.i.channel_id) {
     try {
       const { active, detail } = await requireEvent(ctx, false)
-      if (detail.event.kind === 'war') choices = positionChoices(str(focused.value), lineupPlayers(active.lineup, detail.players))
+      if (detail.event.kind === 'war') choices = positionChoices(str(focused.value), lineupPlayers(active.lineup, detail.players), detail.event.opponent_players ?? [])
     } catch {
       choices = []
     }

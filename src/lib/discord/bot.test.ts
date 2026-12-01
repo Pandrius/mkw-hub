@@ -73,7 +73,7 @@ function memoryStore(
           opponent_team_id: a.opponentTeamId,
           penalties: [],
           substitutions: [],
-          opponent_players: null,
+          opponent_players: a.opponentPlayers.length > 0 ? a.opponentPlayers : null,
           created_by: actor,
           created_at: '2026-10-05T20:00:00Z',
           finished_at: null,
@@ -88,9 +88,9 @@ function memoryStore(
       events.get(id)!.players.push(p)
       return p.id
     },
-    async saveRace(_actor, id, raceNo, trackId, results, missingHome, missingAway, isSection) {
+    async saveRace(_actor, id, raceNo, trackId, results, missingHome, missingAway, isSection, opponentResults) {
       const ev = events.get(id)!
-      const race: EventRace = { id: nextRace++, race_no: raceNo, track_id: trackId, missing_home: missingHome, missing_away: missingAway, race_results: results, is_section: isSection }
+      const race: EventRace = { id: nextRace++, race_no: raceNo, track_id: trackId, missing_home: missingHome, missing_away: missingAway, race_results: results, is_section: isSection, opponent_results: opponentResults }
       ev.races = [...ev.races.filter((r) => r.race_no !== raceNo), race].sort((a, b) => a.race_no - b.race_no)
     },
     timeline: async (profileId) => timelines[profileId] ?? [],
@@ -156,10 +156,8 @@ describe('handleInteraction', () => {
       SITE,
     )
     expect(done).toMatchObject({ type: ResponseType.UpdateMessage })
-    // Al terminar la war sale también la tabla (imagen) con los puntos de cada jugador
-    const embeds = (done as { data: { embeds: { image?: { url: string } }[] } }).data.embeds
-    expect(embeds).toHaveLength(2)
-    expect(embeds[1].image?.url).toContain('/api/table?d=')
+    // Sin los jugadores del rival no hay tabla: solo el marcador
+    expect((done as { data: { embeds: unknown[] } }).data.embeds).toHaveLength(1)
     expect(events.get('ev-1')!.event.status).toBe('finished')
   })
 
@@ -225,6 +223,58 @@ describe('handleInteraction', () => {
     const next = await ask('tortelini 1 Bob 2 ')
     const values = (next as { data: { choices: { value: string }[] } }).data.choices.map((c) => c.value)
     expect(values).toEqual(['tortelini 1 Bob 2 Carl ', 'tortelini 1 Bob 2 Dan ', 'tortelini 1 Bob 2 Eve ', 'tortelini 1 Bob 2 Fay '])
+  })
+
+  const RIVALS = 'R1, R2, R3, R4, R5, R6'
+  const WITH_RIVALS = 'tortelini 1 Bob 3 Carl 5 Dan 7 Eve 9 Fay 11 R1 2 R2 4 R3 6 R4 8 R5 10 R6 12'
+
+  it('apunta también a los jugadores del rival y al terminar la war hace la tabla completa', async () => {
+    const { store, events } = memoryStore()
+    await handleInteraction(event('start', [opt('kind', 'war'), opt('players', PLAYERS), opt('opponent', 'abc'), opt('opponent_players', RIVALS)]), store, SITE)
+    expect(events.get('ev-1')!.event.opponent_players).toEqual(['R1', 'R2', 'R3', 'R4', 'R5', 'R6'])
+    const race = await handleInteraction(command('race', [opt('track', 'CC'), opt('positions', WITH_RIVALS)]), store, SITE)
+    expect(race).toMatchObject({ data: { content: expect.stringContaining('Carrera 1 guardada') } })
+    expect(events.get('ev-1')!.races[0].opponent_results).toHaveLength(6)
+    await handleInteraction(command('race', [opt('track', 'rDKP'), opt('positions', WITH_RIVALS)]), store, SITE)
+    const done = await handleInteraction(
+      { type: InteractionType.MessageComponent, channel_id: '999', member: { user: { id: '111' } }, data: { custom_id: 'finish:ev-1' } },
+      store,
+      SITE,
+    )
+    const embeds = (done as { data: { embeds: { image?: { url: string } }[] } }).data.embeds
+    expect(embeds).toHaveLength(2)
+    expect(embeds[1].image?.url).toContain('/api/table?d=')
+  })
+
+  it('si solo algunas carreras llevan a los rivales con nombre, no hay tabla', async () => {
+    const { store } = memoryStore()
+    await handleInteraction(event('start', [opt('kind', 'war'), opt('players', PLAYERS), opt('opponent_players', RIVALS)]), store, SITE)
+    await handleInteraction(command('race', [opt('track', 'CC'), opt('positions', WITH_RIVALS)]), store, SITE)
+    await handleInteraction(command('race', [opt('track', 'rDKP'), opt('positions', '1 3 5 7 9 11')]), store, SITE)
+    const done = await handleInteraction(
+      { type: InteractionType.MessageComponent, channel_id: '999', member: { user: { id: '111' } }, data: { custom_id: 'finish:ev-1' } },
+      store,
+      SITE,
+    )
+    expect((done as { data: { embeds: unknown[] } }).data.embeds).toHaveLength(1)
+  })
+
+  it('rechaza rivales incompletos o posiciones repetidas entre los dos equipos', async () => {
+    const { store } = memoryStore()
+    await handleInteraction(event('start', [opt('kind', 'war'), opt('players', PLAYERS), opt('opponent_players', RIVALS)]), store, SITE)
+    const few = await handleInteraction(command('race', [opt('track', 'CC'), opt('positions', 'tortelini 1 Bob 3 Carl 5 Dan 7 Eve 9 Fay 11 R1 2')]), store, SITE)
+    expect(few).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining('hacen falta 6') } })
+    const dup = await handleInteraction(command('race', [opt('track', 'CC'), opt('positions', 'tortelini 1 Bob 3 Carl 5 Dan 7 Eve 9 Fay 11 R1 1 R2 4 R3 6 R4 8 R5 10 R6 12')]), store, SITE)
+    expect(dup).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining('repetida') } })
+  })
+
+  it('el buscador de posiciones también sugiere a los rivales', async () => {
+    const { store } = memoryStore()
+    await handleInteraction(event('start', [opt('kind', 'war'), opt('players', PLAYERS), opt('opponent_players', RIVALS)]), store, SITE)
+    const res = await handleInteraction({ type: InteractionType.Autocomplete, channel_id: '999', data: { name: 'race', options: [{ name: 'positions', type: 3, value: 'r', focused: true }] } }, store, SITE)
+    const values = (res as { data: { choices: { value: string }[] } }).data.choices.map((c) => c.value)
+    expect(values).toContain('R1 ')
+    expect(values).toContain('Carl ')
   })
 
   it('autocompleta pistas', async () => {

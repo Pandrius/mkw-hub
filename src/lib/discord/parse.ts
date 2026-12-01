@@ -9,7 +9,12 @@ const MAX_MISSING = 2
 
 export type ParseError = { error: BotMessageKey; vars?: Record<string, string | number> }
 export type LineupPlayer = { id: number; name: string }
-export type ParsedRace = { results: { player_id: number; position: number }[]; missingHome: number }
+export type ParsedRace = {
+  results: { player_id: number; position: number }[]
+  missingHome: number
+  /** Posiciones de los jugadores del equipo rival (solo si se escribieron con nombre) */
+  opponentResults?: { name: string; position: number }[]
+}
 
 export const isParseError = (x: unknown): x is ParseError =>
   typeof x === 'object' && x !== null && 'error' in x
@@ -49,10 +54,17 @@ export function pairNamePositions(input: string): { pairs: { name: string; posit
  * Posiciones de una carrera de war, de dos maneras:
  * - Solo posiciones, en orden de alineación: "1 3 5 7 9 11" (también con comas; `x` o `-` = no corrió).
  * - Con nombres, "nombre número nombre número" (p. ej. "Peckmat 1 Bob 5 Carl 9"; también "Peckmat=1, Bob=5"):
- *   quien no sale en la lista no corrió.
+ *   quien no sale en la lista no corrió. Si el nombre es de un jugador del rival (`rivals`), se apunta su posición
+ *   (hay que poner a los 6 menos los ausentes del rival, o a ninguno).
  * Los ausentes del propio equipo se deducen (6 − resultados); los del rival vienen en `missingAway`.
  */
-export function parseWarPositions(input: string, lineup: LineupPlayer[], allPlayers: LineupPlayer[], missingAway = 0): ParsedRace | ParseError {
+export function parseWarPositions(
+  input: string,
+  lineup: LineupPlayer[],
+  allPlayers: LineupPlayer[],
+  missingAway = 0,
+  rivals: string[] = [],
+): ParsedRace | ParseError {
   const text = input.trim()
   if (!text) return { error: 'posEmpty' }
 
@@ -70,31 +82,43 @@ export function parseWarPositions(input: string, lineup: LineupPlayer[], allPlay
   if (pending) return { error: 'posNoNumber', vars: { name: pending } }
   if (pairs.length === 0) return { error: 'posEmpty' }
 
+  const opponentResults: NonNullable<ParsedRace['opponentResults']> = []
   for (const { name, position } of pairs) {
     const player = allPlayers.find((p) => sameName(p.name, name) || sameName(p.name, inGameName(name)))
-    if (!player) return { error: 'posUnknownPlayer', vars: { name } }
-    if (results.some((r) => r.player_id === player.id)) return { error: 'posRepeatedPlayer', vars: { name: player.name } }
-    results.push({ player_id: player.id, position })
+    if (player) {
+      if (results.some((r) => r.player_id === player.id)) return { error: 'posRepeatedPlayer', vars: { name: player.name } }
+      results.push({ player_id: player.id, position })
+      continue
+    }
+    const rival = rivals.find((r) => sameName(r, name))
+    if (!rival) return { error: 'posUnknownPlayer', vars: { name } }
+    if (opponentResults.some((r) => r.name === rival)) return { error: 'posRepeatedPlayer', vars: { name: rival } }
+    opponentResults.push({ name: rival, position })
   }
-  return finishRace(results, missingAway)
+  return finishRace(results, missingAway, opponentResults)
 }
 
 /** Comprueba ausentes y posiciones de los resultados ya leídos */
-function finishRace(results: ParsedRace['results'], missingAway: number): ParsedRace | ParseError {
+function finishRace(results: ParsedRace['results'], missingAway: number, opponentResults: NonNullable<ParsedRace['opponentResults']> = []): ParsedRace | ParseError {
   if (results.length > TEAM_SIZE) return { error: 'posCount', vars: { n: results.length, lineup: TEAM_SIZE } }
 
   const missingHome = TEAM_SIZE - results.length
   if (missingHome > MAX_MISSING) return { error: 'posMissing' }
   if (missingHome + missingAway > MAX_MISSING) return { error: 'posTotalMissing' }
 
+  // Los rivales se apuntan todos (menos sus ausentes) o ninguno: con huecos no se podría calcular la tabla
+  if (opponentResults.length > 0 && opponentResults.length !== TEAM_SIZE - missingAway) {
+    return { error: 'posRivalCount', vars: { n: opponentResults.length, expected: TEAM_SIZE - missingAway } }
+  }
+
   const racers = TEAM_SIZE * 2 - missingHome - missingAway
   const seen = new Set<number>()
-  for (const { position } of results) {
+  for (const { position } of [...results, ...opponentResults]) {
     if (position < 1 || position > racers) return { error: 'posRange', vars: { pos: position, racers } }
     if (seen.has(position)) return { error: 'posRepeated', vars: { pos: position } }
     seen.add(position)
   }
-  return { results, missingHome }
+  return opponentResults.length > 0 ? { results, missingHome, opponentResults } : { results, missingHome }
 }
 
 /**
@@ -102,7 +126,8 @@ function finishRace(results: ParsedRace['results'], missingAway: number): Parsed
  * alineación (los que ya tienen puesto en el texto no se vuelven a sugerir). Cada sugerencia es el texto entero, porque
  * Discord sustituye el campo completo. No sugiere nada mientras se está escribiendo un número.
  */
-export function positionChoices(input: string | undefined, lineup: LineupPlayer[], limit = 25): { name: string; value: string }[] {
+export function positionChoices(input: string | undefined, lineup: LineupPlayer[], rivals: string[] = [], limit = 25): { name: string; value: string }[] {
+  const names = [...lineup.map((p) => p.name), ...rivals]
   const text = input ?? ''
   if (/\d$/.test(text)) return []
   const { pairs, pending, bad } = pairNamePositions(text)
@@ -111,10 +136,10 @@ export function positionChoices(input: string | undefined, lineup: LineupPlayer[
   const prefix = pairs.map((p) => `${p.name} ${p.position}`).join(' ')
   const q = pending.toLowerCase()
   // Con el nombre ya completo y un espacio detrás, solo falta el número
-  if (q && /\s$/.test(text) && lineup.some((p) => sameName(p.name, pending))) return []
-  return lineup
-    .filter((p) => !taken.has(p.name.toLowerCase()) && p.name.toLowerCase().includes(q))
-    .map((p) => `${prefix}${prefix ? ' ' : ''}${p.name} `)
+  if (q && /\s$/.test(text) && names.some((n) => sameName(n, pending))) return []
+  return names
+    .filter((n) => !taken.has(n.toLowerCase()) && n.toLowerCase().includes(q))
+    .map((n) => `${prefix}${prefix ? ' ' : ''}${n} `)
     .filter((value) => value.length <= 100)
     .slice(0, limit)
     .map((value) => ({ name: value, value }))

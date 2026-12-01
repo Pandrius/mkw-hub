@@ -141,9 +141,19 @@ export const COMMANDS = [
           },
           {
             name: 'opponent',
-            ...d('Opponent team tag', 'Tag del equipo rival'),
+            ...d('Opponent team: pick one or type its tag', 'Equipo rival: elige uno o escribe su tag'),
             type: 3,
-            max_length: 12,
+            autocomplete: true,
+            max_length: 60,
+          },
+          {
+            name: 'opponent_players',
+            ...d(
+              'Opponent players (6, comma-separated) to record their positions and get the full table',
+              'Jugadores del rival (6, separados por comas) para apuntar sus posiciones y tener la tabla completa',
+            ),
+            type: 3,
+            max_length: 400,
           },
           {
             name: 'force',
