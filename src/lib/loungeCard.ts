@@ -6,6 +6,7 @@
 import { CARD_PAD, CARD_SCALE, CARD_W, SANS, cardBackground, cardEnv, cardFooter, cardHeader, downsample, lineChart, panel, panelTitle, text, tile } from './cardDraw.js'
 import { makeCanvas } from './canvasFactory.js'
 import { computeLoungeStats, mmrSeries, type LoungeChange, type LoungeStats, type PartnerStats } from './lounge.js'
+import { LOUNGE_RANKS, rankOfMmr } from './loungeRanks.js'
 import type { WarDesign } from './warDesign.js'
 
 /** Cuenta del Lounge enlazada y su historial completo de cambios de MMR */
@@ -106,7 +107,8 @@ export function drawLoungeCard(summary: LoungeSummary, requested: number | undef
   let y = HEADER_H
   const net = stats.net
   const tiles: [string, string, string, string | undefined][] = [
-    [labels.mmr, String(stats.mmr), `${labels.max} ${stats.peak.mmr}`, C.accent],
+    // La cifra del MMR lleva el color de su rango en el Lounge
+    [labels.mmr, String(stats.mmr), `${labels.max} ${stats.peak.mmr}`, rankOfMmr(stats.mmr).color],
     [labels.tables, String(stats.tables), `${stats.wins}-${stats.losses} · ${stats.winRate}% ${labels.wins}`, undefined],
     [labels.net, signed(net), `${labels.streak} ${stats.streak.current} (${labels.max} ${stats.streak.best})`, net > 0 ? C.green : net < 0 ? C.red : undefined],
     [
@@ -129,6 +131,9 @@ export function drawLoungeCard(summary: LoungeSummary, requested: number | undef
     startLabel: day(points[0].time),
     endLabel: day(points[points.length - 1].time),
     markPeak: String(stats.peak.mmr),
+    // La línea cambia de color al cruzar de rango, con una referencia a trazos donde empieza cada uno
+    colorAt: (mmr) => rankOfMmr(mmr).color,
+    bands: LOUNGE_RANKS.filter((r) => r.min > 0).map((r) => ({ value: r.min, label: r.name, color: r.color })),
   })
   y += CHART_H + GAP
 

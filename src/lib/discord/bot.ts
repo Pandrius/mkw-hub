@@ -397,7 +397,8 @@ async function showStats(ctx: Ctx, opts: Record<string, unknown>): Promise<Inter
       profileId: subject.profileId,
       season: int(opts.season),
       design: str(opts.design),
-      lang: ctx.lang,
+      // La tarjeta del Lounge va siempre en inglés (el idioma de la comunidad del Lounge), aunque el Discord de quien escribe esté en español
+      lang: 'en',
       siteUrl: ctx.siteUrl,
       version: String(Math.floor(Date.now() / 60_000)),
     })

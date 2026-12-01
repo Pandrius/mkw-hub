@@ -135,6 +135,10 @@ export type LineChartOptions = {
   endLabel?: string
   /** Marca y etiqueta el punto más alto */
   markPeak?: string
+  /** Color de la línea según el valor (p. ej. el del rango); sin él, el del acento. Cada tramo toma el color de su valor medio */
+  colorAt?: (value: number) => string
+  /** Líneas de referencia a trazos con su etiqueta (p. ej. donde empieza cada rango), solo las que caen dentro de la gráfica */
+  bands?: { value: number; label: string; color: string }[]
 }
 
 export function lineChart(env: CardEnv, x: number, y: number, w: number, h: number, values: number[], opts: LineChartOptions = {}) {
@@ -171,10 +175,28 @@ export function lineChart(env: CardEnv, x: number, y: number, w: number, h: numb
     text(env, String(Math.round(t)), px - 10, Y(t) + 5, `500 14px ${MONO}`, C.muted, 'right')
   }
 
-  // Área bajo la línea y la línea
+  // Líneas de referencia (inicio de cada rango)
+  for (const band of opts.bands ?? []) {
+    if (band.value <= min || band.value >= max) continue
+    ctx.save()
+    ctx.setLineDash([8, 8])
+    ctx.strokeStyle = band.color
+    ctx.globalAlpha = 0.6
+    ctx.lineWidth = 1.5
+    ctx.beginPath()
+    ctx.moveTo(px, Y(band.value))
+    ctx.lineTo(px + pw, Y(band.value))
+    ctx.stroke()
+    ctx.restore()
+    text(env, band.label.toUpperCase(), px + 8, Y(band.value) - 7, `700 12px ${MONO}`, band.color)
+  }
+
+  // Área bajo la línea (con el color del último valor) y la línea, tramo a tramo
+  const colorAt = opts.colorAt ?? (() => C.accent)
+  const lastColor = colorAt(values[values.length - 1])
   const g = ctx.createLinearGradient(0, py, 0, py + ph)
-  g.addColorStop(0, C.accent + '55')
-  g.addColorStop(1, C.accent + '00')
+  g.addColorStop(0, lastColor + '55')
+  g.addColorStop(1, lastColor + '00')
   ctx.beginPath()
   values.forEach((v, i) => (i === 0 ? ctx.moveTo(X(i), Y(v)) : ctx.lineTo(X(i), Y(v))))
   ctx.lineTo(X(values.length - 1), py + ph)
@@ -182,12 +204,16 @@ export function lineChart(env: CardEnv, x: number, y: number, w: number, h: numb
   ctx.closePath()
   ctx.fillStyle = g
   ctx.fill()
-  ctx.beginPath()
-  values.forEach((v, i) => (i === 0 ? ctx.moveTo(X(i), Y(v)) : ctx.lineTo(X(i), Y(v))))
-  ctx.strokeStyle = C.accent
   ctx.lineWidth = 3
   ctx.lineJoin = 'round'
-  ctx.stroke()
+  ctx.lineCap = 'round'
+  for (let i = 1; i < values.length; i++) {
+    ctx.beginPath()
+    ctx.moveTo(X(i - 1), Y(values[i - 1]))
+    ctx.lineTo(X(i), Y(values[i]))
+    ctx.strokeStyle = colorAt((values[i - 1] + values[i]) / 2)
+    ctx.stroke()
+  }
 
   // Último punto y, si se pide, el máximo
   const dot = (i: number, color: string) => {
@@ -201,11 +227,12 @@ export function lineChart(env: CardEnv, x: number, y: number, w: number, h: numb
   }
   if (opts.markPeak) {
     const peak = values.indexOf(Math.max(...values))
-    dot(peak, C.green)
+    const peakColor = colorAt(values[peak])
+    dot(peak, peakColor)
     const near = X(peak) > px + pw - 110
-    text(env, opts.markPeak, X(peak) + (near ? -12 : 12), Y(values[peak]) - 10, `700 16px ${MONO}`, C.green, near ? 'right' : 'left')
+    text(env, opts.markPeak, X(peak) + (near ? -12 : 12), Y(values[peak]) - 10, `700 16px ${MONO}`, peakColor, near ? 'right' : 'left')
   }
-  dot(values.length - 1, C.accent)
+  dot(values.length - 1, lastColor)
 
   if (opts.startLabel) text(env, opts.startLabel, px, y + h - 8, `500 14px ${MONO}`, C.muted, 'left')
   if (opts.endLabel) text(env, opts.endLabel, px + pw, y + h - 8, `500 14px ${MONO}`, C.muted, 'right')
