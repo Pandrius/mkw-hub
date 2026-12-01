@@ -1,6 +1,6 @@
 import { getTrack } from '../../data/tracks.js'
 import { normalize } from '../teamRank.js'
-import { formatTime, parseTime } from '../time.js'
+import { parseTime } from '../time.js'
 import type { EventDetail, EventKind } from '../events'
 import type { TimedResult } from '../form'
 import { DEFAULT_LAST, type LastSummary } from '../loungeLast.js'
@@ -26,7 +26,7 @@ import { finishSummaryEmbed, scoreboardEmbed } from './render.js'
 import { asFilter, compareEmbed, selectTimeline, statsEmbed, trackEmbed } from './statsView.js'
 import { buildWarTable } from '../warTable.js'
 import { parseTablePlayers, tableEmbed, type TableTeamInput } from './tableView.js'
-import { allTimesEmbed, categoryOf, modeLabel, playerTimeEmbed, teamTimeEmbed, trackImageUrl, trackLabel, type TimeRow, type TtCategory, type TtMode } from './timeView.js'
+import { allTimesEmbed, categoryOf, clock, modeLabel, playerTimeEmbed, teamTimeEmbed, trackLabel, type TimeRow, type TtCategory, type TtMode } from './timeView.js'
 import {
   EPHEMERAL,
   InteractionType,
@@ -560,12 +560,10 @@ async function setTime(ctx: Ctx, opts: Record<string, unknown>): Promise<Interac
 
   const mode = modeOpts(opts)
   const old = await ctx.store.setTime(actor, { trackId: track.id, category: categoryOf(mode), nita: mode.nita, timeMs, proofUrl: proof })
-  const vars = { track: trackLabel(track.id), mode: modeLabel(ctx.lang, mode), time: formatTime(timeMs), old: old === null ? '' : formatTime(old) }
-  const image = trackImageUrl(ctx.siteUrl, track.id)
-  return reply({
-    content: msg(ctx.lang, old === null ? 'timeSaved' : 'timeReplaced', vars),
-    ...(image ? { embeds: [{ title: track.name, image: { url: image } }] } : {}),
-  })
+  const vars = { track: trackLabel(track.id), mode: modeLabel(ctx.lang, mode), time: clock(timeMs), old: old === null ? '' : clock(old) }
+  const who = await ctx.store.profileName(actor).catch(() => ctx.i.member?.user.username ?? ctx.i.user?.username ?? '')
+  const row: TimeRow = { trackId: track.id, timeMs, playerName: who, profileId: actor }
+  return reply({ content: msg(ctx.lang, old === null ? 'timeSaved' : 'timeReplaced', vars), embeds: [playerTimeEmbed(ctx.siteUrl, who, track.id, mode, row)] })
 }
 
 async function showTime(ctx: Ctx, opts: Record<string, unknown>): Promise<InteractionResponse> {
@@ -576,13 +574,13 @@ async function showTime(ctx: Ctx, opts: Record<string, unknown>): Promise<Intera
   if (team) {
     const rows = await ctx.store.teamTimes(team.id, categoryOf(mode), mode.nita, track.id)
     if (rows.length === 0) throw new UserError('timeNone', { ...vars, name: teamLabel(team) })
-    return reply({ embeds: [teamTimeEmbed(ctx.lang, teamLabel(team), track.id, mode, rows)] })
+    return reply({ embeds: [teamTimeEmbed(ctx.siteUrl, teamLabel(team), track.id, mode, rows)] })
   }
   const subject = await subjectOf(ctx, opts)
   const rows = await ctx.store.timesOf(subject.profileId, categoryOf(mode), mode.nita, track.id)
   const best = rows.reduce<TimeRow | null>((b, r) => (!b || r.timeMs < b.timeMs ? r : b), null)
   if (!best) throw new UserError('timeNone', { ...vars, name: subject.name })
-  return reply({ embeds: [playerTimeEmbed(ctx.lang, ctx.siteUrl, subject.name, track.id, mode, best)] })
+  return reply({ embeds: [playerTimeEmbed(ctx.siteUrl, subject.name, track.id, mode, best)] })
 }
 
 async function showAllTimes(ctx: Ctx, opts: Record<string, unknown>): Promise<InteractionResponse> {
@@ -606,7 +604,7 @@ async function removeTime(ctx: Ctx, opts: Record<string, unknown>): Promise<Inte
   const vars = { track: trackLabel(track.id), mode: modeLabel(ctx.lang, mode) }
   const old = await ctx.store.deleteTime(actor, track.id, categoryOf(mode), mode.nita)
   if (old === null) throw new UserError('timeNothingToDelete', vars)
-  return reply({ content: msg(ctx.lang, 'timeDeleted', { ...vars, old: formatTime(old) }) })
+  return reply({ content: msg(ctx.lang, 'timeDeleted', { ...vars, old: clock(old) }) })
 }
 
 // --- /table ---------------------------------------------------------------------------------------
