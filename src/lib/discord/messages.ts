@@ -131,6 +131,18 @@ const es = {
   cardAvgRank: 'Puesto medio',
   cardMax: 'máx.',
   loungeSummaryLine: '{mmr} MMR · {tables} mesas · {winRate}% victorias',
+  cardLast: 'Últimos eventos',
+  cardVerifiedLounge: 'Lounge verificados',
+  cardShown: '{n} de {total}',
+  colDate: 'Fecha',
+  colTier: 'Tier',
+  colScore: 'Puntos',
+  colPlace: 'Puesto',
+  colChange: 'MMR ±',
+  colMmr: 'MMR',
+  colRaces: 'Carreras',
+  noLastEvents: '{name} todavía no tiene eventos de Lounge verificados.',
+  lastDescription: 'Mostrando {n} de {total} eventos de Lounge verificados',
 }
 
 type Messages = Record<keyof typeof es, string>
@@ -261,6 +273,18 @@ const en: Messages = {
   cardAvgRank: 'Average rank',
   cardMax: 'max',
   loungeSummaryLine: '{mmr} MMR · {tables} tables · {winRate}% wins',
+  cardLast: 'Last events',
+  cardVerifiedLounge: 'Verified Lounge',
+  cardShown: '{n} of {total}',
+  colDate: 'Date',
+  colTier: 'Tier',
+  colScore: 'Score',
+  colPlace: 'Place',
+  colChange: 'MMR ±',
+  colMmr: 'MMR',
+  colRaces: 'Races',
+  noLastEvents: '{name} has no verified Lounge events yet.',
+  lastDescription: 'Showing {n} of {total} verified Lounge events',
 }
 
 export type BotLang = 'es' | 'en'

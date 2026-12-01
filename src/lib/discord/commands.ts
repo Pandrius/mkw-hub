@@ -233,6 +233,27 @@ export const COMMANDS = [
   },
   {
     ...base,
+    name: 'last',
+    ...d('Your last verified Lounge events (or another player’s)', 'Tus últimos eventos de Lounge verificados (o los de otro jugador)'),
+    options: [
+      {
+        name: 'count',
+        ...d('How many events (default 5, max 15)', 'Cuántos eventos (por defecto 5, máximo 15)'),
+        type: 4,
+        min_value: 1,
+        max_value: 15,
+      },
+      playerOption,
+      {
+        name: 'design',
+        ...d('Card design (default: Official)', 'Diseño de la tarjeta (por defecto, Oficial)'),
+        type: 3,
+        choices: DESIGN_CHOICES,
+      },
+    ],
+  },
+  {
+    ...base,
     name: 'table',
     ...d(
       'Make a war table: team (tag and logo come from MKW Hub) and each player with their points',

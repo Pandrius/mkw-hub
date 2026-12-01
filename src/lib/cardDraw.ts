@@ -21,9 +21,11 @@ const DISPLAY_SERIF = '"Bodoni Moda", "Noto Sans", Didot, Georgia, serif'
 /** Contexto de dibujo de una tarjeta: el canvas, la paleta del diseño y la tipografía de los números y títulos */
 export type CardEnv = { ctx: Ctx; C: Palette; display: string; elegant: boolean }
 
-export function cardEnv(ctx: Ctx, design: WarDesign): CardEnv {
+/** `accent` sustituye el color de acento del diseño (nombre, marco, esquinas…): el Lounge lo usa para el color del rango del jugador */
+export function cardEnv(ctx: Ctx, design: WarDesign, accent?: string): CardEnv {
   const elegant = PRESET_STYLE[design.preset] === 'elegant'
-  return { ctx, C: resolvePalette(design), display: elegant ? DISPLAY_SERIF : DISPLAY_SANS, elegant }
+  const C = resolvePalette(design)
+  return { ctx, C: accent ? { ...C, accent } : C, display: elegant ? DISPLAY_SERIF : DISPLAY_SANS, elegant }
 }
 
 export function text(env: CardEnv, s: string, x: number, y: number, font: string, color: string | CanvasGradient, align: CanvasTextAlign = 'left') {

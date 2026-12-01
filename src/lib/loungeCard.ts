@@ -91,7 +91,9 @@ export function drawLoungeCard(summary: LoungeSummary, requested: number | undef
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('Canvas 2D no disponible')
   ctx.scale(CARD_SCALE, CARD_SCALE)
-  const env = cardEnv(ctx, design)
+  // El acento de toda la tarjeta (nombre, marco, esquinas) es el color del rango del jugador, no el amarillo del diseño
+  const rankColor = rankOfMmr(stats.mmr).color
+  const env = cardEnv(ctx, design, rankColor)
   const { C, display } = env
 
   cardBackground(env, H)
@@ -108,7 +110,7 @@ export function drawLoungeCard(summary: LoungeSummary, requested: number | undef
   const net = stats.net
   const tiles: [string, string, string, string | undefined][] = [
     // La cifra del MMR lleva el color de su rango en el Lounge
-    [labels.mmr, String(stats.mmr), `${labels.max} ${stats.peak.mmr}`, rankOfMmr(stats.mmr).color],
+    [labels.mmr, String(stats.mmr), `${labels.max} ${stats.peak.mmr}`, rankColor],
     [labels.tables, String(stats.tables), `${stats.wins}-${stats.losses} · ${stats.winRate}% ${labels.wins}`, undefined],
     [labels.net, signed(net), `${labels.streak} ${stats.streak.current} (${labels.max} ${stats.streak.best})`, net > 0 ? C.green : net < 0 ? C.red : undefined],
     [

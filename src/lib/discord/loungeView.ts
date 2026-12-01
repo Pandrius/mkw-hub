@@ -1,4 +1,5 @@
 import { loungeStatsFor, type LoungeCardLabels, type LoungeSummary } from '../loungeCard.js'
+import type { LastCardLabels, LastSummary } from '../loungeLast.js'
 import { msg, type BotLang } from './messages.js'
 import type { Embed } from './types.js'
 
@@ -58,6 +59,46 @@ export function loungeEmbed(summary: LoungeSummary, o: LoungeEmbedOptions): Embe
     title: msg(o.lang, 'loungeTitle', { name: summary.name }),
     // Una línea de texto por si la imagen no se puede ver
     description: `${scope} · ${msg(o.lang, 'loungeSummaryLine', { mmr: stats.mmr, tables: stats.tables, winRate: stats.winRate })}`,
+    url: o.siteUrl,
+    color: COLOR_LOUNGE,
+    image: { url: `${o.siteUrl}/api/table?${params.toString()}` },
+    footer: { text: msg(o.lang, 'web') },
+  }
+}
+
+// --- /last ---------------------------------------------------------------------------------------
+
+/** Textos de la tarjeta de los últimos eventos en el idioma elegido */
+export function lastCardLabels(lang: BotLang, summary: Pick<LastSummary, 'events' | 'total'>): LastCardLabels {
+  return {
+    title: msg(lang, 'cardLast'),
+    verified: msg(lang, 'cardVerifiedLounge'),
+    shown: msg(lang, 'cardShown', { n: summary.events.length, total: summary.total }),
+    date: msg(lang, 'colDate'),
+    tier: msg(lang, 'colTier'),
+    score: msg(lang, 'colScore'),
+    place: msg(lang, 'colPlace'),
+    change: msg(lang, 'colChange'),
+    mmr: msg(lang, 'colMmr'),
+    races: msg(lang, 'colRaces'),
+  }
+}
+
+export type LastEmbedOptions = {
+  profileId: string
+  count: number
+  design?: string
+  lang: BotLang
+  siteUrl: string
+  version: string
+}
+
+/** El mensaje con la tarjeta de los últimos eventos de Lounge verificados */
+export function lastEmbed(summary: LastSummary, o: LastEmbedOptions): Embed {
+  const params = new URLSearchParams({ kind: 'last', p: o.profileId, count: String(o.count), design: o.design ?? DEFAULT_CARD_DESIGN, lang: o.lang, v: o.version })
+  return {
+    title: `${summary.name} · ${msg(o.lang, 'cardLast')}`,
+    description: msg(o.lang, 'lastDescription', { n: summary.events.length, total: summary.total }),
     url: o.siteUrl,
     color: COLOR_LOUNGE,
     image: { url: `${o.siteUrl}/api/table?${params.toString()}` },

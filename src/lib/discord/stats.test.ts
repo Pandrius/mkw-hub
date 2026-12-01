@@ -83,7 +83,7 @@ describe('definición de comandos', () => {
   })
 
   it('el catálogo incluye lo esperado y las opciones obligatorias van antes que las opcionales', () => {
-    expect(COMMANDS.map((c) => c.name)).toEqual(['help', 'event', 'race', 'fix', 'sub', 'stats', 'table', 'delete', 'track', 'compare'])
+    expect(COMMANDS.map((c) => c.name)).toEqual(['help', 'event', 'race', 'fix', 'sub', 'stats', 'last', 'table', 'delete', 'track', 'compare'])
     for (const c of COMMANDS as unknown as Def[]) {
       const flags = (c.options ?? []).filter((o) => o.type !== 1).map((o) => Boolean(o.required))
       expect(flags, c.name).toEqual([...flags].sort((a, b) => Number(b) - Number(a)))
@@ -94,7 +94,7 @@ describe('definición de comandos', () => {
     for (const lang of ['en', 'es'] as const) {
       const e = helpEmbed(lang, 'https://x.test')
       const text = (e.fields ?? []).map((f) => f.value).join('\n')
-      for (const must of ['/help', '/event start', '/event show', '/event finish', '/race', '/fix', '/sub', '/stats', '/track', '/compare', '/table', '/delete race', '/delete event']) {
+      for (const must of ['/help', '/event start', '/event show', '/event finish', '/race', '/fix', '/sub', '/stats', '/last', '/track', '/compare', '/table', '/delete race', '/delete event']) {
         expect(text, `${lang} ${must}`).toContain(must)
       }
       for (const f of e.fields ?? []) expect(f.value.length).toBeLessThan(1000)

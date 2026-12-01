@@ -2,7 +2,8 @@ import { getTrack } from '../../data/tracks.js'
 import { normalize } from '../teamRank.js'
 import type { EventDetail, EventKind } from '../events'
 import type { TimedResult } from '../form'
-import { loungeEmbed, type LoungeSummary } from './loungeView.js'
+import { DEFAULT_LAST, MAX_LAST, type LastSummary } from '../loungeLast.js'
+import { lastEmbed, loungeEmbed, type LoungeSummary } from './loungeView.js'
 import { langFromLocale, msg, type BotLang, type BotMessageKey } from './messages.js'
 import {
   RACES_PER_EVENT,
@@ -83,6 +84,8 @@ export interface BotStore {
   /** Equipos de la web cuyo nombre o tag contiene el texto (para autocompletar y resolver /table) */
   searchTeams(query: string): Promise<TeamRef[]>
   teamById(id: number): Promise<TeamRef | null>
+  /** Últimos eventos de Lounge verificados de un perfil (los más recientes primero) */
+  lastLoungeEvents(profileId: string, count: number): Promise<LastSummary>
   /** Cuenta del Lounge enlazada y su historial de MMR; null si no tiene el Lounge enlazado */
   lounge(profileId: string): Promise<LoungeSummary | null>
   /** Todas las carreras de eventos finalizados de un perfil (para estadísticas) */
@@ -412,6 +415,17 @@ async function showStats(ctx: Ctx, opts: Record<string, unknown>): Promise<Inter
   return reply({ embeds: [statsEmbed(subject.name, rows, ctx.lang, ctx.siteUrl, filter, last)] })
 }
 
+/** /last: los últimos eventos de Lounge verificados, como tarjeta. Lo de wars y eventos sin verificar llegará con otros parámetros. */
+async function showLast(ctx: Ctx, opts: Record<string, unknown>): Promise<InteractionResponse> {
+  const subject = await subjectOf(ctx, opts)
+  const count = Math.min(MAX_LAST, Math.max(1, int(opts.count) ?? DEFAULT_LAST))
+  const summary = await ctx.store.lastLoungeEvents(subject.profileId, count)
+  if (summary.events.length === 0) throw new UserError('noLastEvents', { name: summary.name || subject.name })
+  return reply({
+    embeds: [lastEmbed(summary, { profileId: subject.profileId, count, design: str(opts.design), lang: 'en', siteUrl: ctx.siteUrl, version: String(Math.floor(Date.now() / 60_000)) })],
+  })
+}
+
 async function showTrack(ctx: Ctx, opts: Record<string, unknown>): Promise<InteractionResponse> {
   const track = findTrack(str(opts.track))
   if (!track) throw new UserError('unknownTrack', { track: str(opts.track) ?? '' })
@@ -544,6 +558,7 @@ export async function handleInteraction(i: Interaction, store: BotStore, options
     const top = i.data?.options ?? []
     if (name === 'help') return reply({ embeds: [helpEmbed(ctx.lang, ctx.siteUrl)] })
     if (name === 'stats') return await showStats(ctx, optionsOf(top))
+    if (name === 'last') return await showLast(ctx, optionsOf(top))
     if (name === 'track') return await showTrack(ctx, optionsOf(top))
     if (name === 'compare') return await showCompare(ctx, optionsOf(top))
     if (name === 'table') return await makeTable(ctx, optionsOf(top))

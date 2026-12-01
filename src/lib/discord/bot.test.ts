@@ -3,6 +3,7 @@ import type { EventDetail, EventPlayer, EventRace } from '../events'
 import type { TimedResult } from '../form'
 import type { LoungeChange } from '../lounge'
 import { handleInteraction, type ActiveEvent, type BotStore, type CreateEventArgs, type TeamRef } from './bot'
+import type { LastSummary } from '../loungeLast'
 import type { LoungeSummary } from './loungeView'
 import { EPHEMERAL, InteractionType, ResponseType, type CommandOption, type Interaction } from './types'
 
@@ -17,6 +18,7 @@ function memoryStore(
   timelines: Record<string, TimedResult[]> = {},
   names: Record<string, string> = {},
   lounges: Record<string, LoungeSummary> = {},
+  lasts: Record<string, LastSummary> = {},
 ) {
   const active = new Map<string, ActiveEvent>()
   const events = new Map<string, EventDetail>()
@@ -34,6 +36,10 @@ function memoryStore(
     searchTeams: async (q) => TEAMS.filter((t) => `${t.name} ${t.tag}`.toLowerCase().includes(q.toLowerCase())),
     teamById: async (id) => TEAMS.find((t) => t.id === id) ?? null,
     lounge: async (profileId) => lounges[profileId] ?? null,
+    lastLoungeEvents: async (profileId, count) => {
+      const s = lasts[profileId] ?? { name: profileId, mmr: null, total: 0, events: [] }
+      return { ...s, events: s.events.slice(0, count) }
+    },
     async deleteRace(actor, id, raceNo) {
       const ev = events.get(id)!
       if (ev.event.created_by !== actor || ev.event.status !== 'open') throw new Error('forbidden: event is closed or not yours')
@@ -374,5 +380,44 @@ describe('/delete', () => {
     const res = await handleInteraction(press('delevent:ev-1'), store, SITE)
     expect(res).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining('administrador') } })
     expect(events.has('ev-1')).toBe(true)
+  })
+})
+
+describe('/last', () => {
+  const ev = (n: number): LastSummary['events'][number] => ({
+    eventId: 'e' + n,
+    date: `2026-11-${String(n).padStart(2, '0')}T20:00:00Z`,
+    tier: 'SQ',
+    positions: Array.from({ length: 12 }, (_, i) => i + 1),
+    score: 90,
+    table: { delta: 12, newMmr: 8002, rank: 1, tier: 'SQ' },
+  })
+  const SUMMARY_LAST: LastSummary = { name: 'Peckmat', mmr: 8002, total: 9, events: [ev(9), ev(8), ev(7), ev(6), ev(5), ev(4), ev(3)] }
+  const last = (options: CommandOption[] = []) => command('last', options)
+  const imageOf = (res: unknown) => new URL((res as { data: { embeds: { image: { url: string } }[] } }).data.embeds[0].image.url)
+
+  it('por defecto manda los 5 últimos eventos de Lounge verificados como tarjeta', async () => {
+    const { store } = memoryStore(undefined, undefined, undefined, undefined, { 'profile-1': SUMMARY_LAST })
+    const res = await handleInteraction(last(), store, SITE)
+    expect(res).toMatchObject({ data: { embeds: [{ title: 'Peckmat · Last events', description: 'Showing 5 of 9 verified Lounge events' }] } })
+    const image = imageOf(res)
+    expect(image.origin + image.pathname).toBe('https://mkw-hub.vercel.app/api/table')
+    expect(Object.fromEntries(image.searchParams)).toMatchObject({ kind: 'last', p: 'profile-1', count: '5', design: 'official', lang: 'en' })
+  })
+
+  it('count elige cuántos y no pasa de 15; design elige el diseño', async () => {
+    const { store } = memoryStore(undefined, undefined, undefined, undefined, { 'profile-1': SUMMARY_LAST })
+    const two = await handleInteraction(last([{ name: 'count', type: 4, value: 2 }, opt('design', 'neon')]), store, SITE)
+    expect(two).toMatchObject({ data: { embeds: [{ description: 'Showing 2 of 9 verified Lounge events' }] } })
+    expect(imageOf(two).searchParams.get('count')).toBe('2')
+    expect(imageOf(two).searchParams.get('design')).toBe('neon')
+    const many = await handleInteraction(last([{ name: 'count', type: 4, value: 99 }]), store, SITE)
+    expect(imageOf(many).searchParams.get('count')).toBe('15')
+  })
+
+  it('sin eventos de Lounge verificados avisa en vez de mandar una imagen vacía', async () => {
+    const { store } = memoryStore()
+    const none = await handleInteraction(last(), store, SITE)
+    expect(none).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining('todavía no tiene eventos de Lounge verificados') } })
   })
 })
