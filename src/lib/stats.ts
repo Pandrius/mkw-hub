@@ -1,5 +1,5 @@
 import type { EventKind, PlayerResult } from './events'
-import { POINTS } from './scoring'
+import { POINTS } from './scoring.js'
 
 /** SQ no es un tipo de evento sino un tier del Lounge que se conoce al verificar: aparte de War y Lounge */
 export type StatsFilter = 'all' | EventKind | 'sq'
