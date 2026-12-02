@@ -113,7 +113,7 @@ async function countryPosition(country: string, season: number, overallRank: num
 }
 
 /** Descarga la cuenta y el historial de MMR de todas las temporadas, y los guarda */
-async function syncAccount(admin: SupabaseClient, target: LoungeTarget, found: { playerId: number; name: string }): Promise<LoungeChange[]> {
+async function syncAccount(admin: SupabaseClient, target: LoungeTarget, found: { playerId: number; name: string }, quick = false): Promise<LoungeChange[]> {
   const seasons: PlayerDetails[] = []
   for (let season = 1; season <= MAX_SEASON; season++) {
     const d = await loungeGet<PlayerDetails>(`player/details?name=${encodeURIComponent(found.name)}&game=${LOUNGE_GAME}&season=${season}`)
@@ -202,8 +202,11 @@ async function syncAccount(admin: SupabaseClient, target: LoungeTarget, found: {
     const { error: e } = await admin.from(target.changes).upsert(rows, { onConflict: `${target.keyCol},reason,change_id` })
     if (e) throw new Error(e.message)
   }
-  await fillPlaces(admin, target, changes).catch((err) => console.error('places', err))
-  await fillPartnerMmrs(admin, target, changes).catch((err) => console.error('partner mmr', err))
+  // `quick` (primera vez desde la imagen): sin rellenar puestos ni MMR de compañeros, que lo harán las siguientes descargas
+  if (!quick) {
+    await fillPlaces(admin, target, changes).catch((err) => console.error('places', err))
+    await fillPartnerMmrs(admin, target, changes).catch((err) => console.error('partner mmr', err))
+  }
   return changes
 }
 
@@ -563,15 +566,15 @@ export async function loungePlayerForDiscord(admin: SupabaseClient, discordId: s
 }
 
 /** Descarga completa de un jugador de la caché (para la primera vez y para el cambio diario) */
-async function syncCachePlayer(admin: SupabaseClient, loungeId: number, name: string, discordId: string | null): Promise<void> {
-  await syncAccount(admin, cacheTarget(loungeId, discordId), { playerId: loungeId, name })
+async function syncCachePlayer(admin: SupabaseClient, loungeId: number, name: string, discordId: string | null, quick = false): Promise<void> {
+  await syncAccount(admin, cacheTarget(loungeId, discordId), { playerId: loungeId, name }, quick)
 }
 
 /** Primera descarga si la ficha está vacía; si no, no hace nada (lo demás lo mantiene el trabajo automático) */
 export async function ensureCachePlayer(admin: SupabaseClient, loungeId: number): Promise<void> {
   const { data } = await admin.from('lounge_cache_players').select('name, discord_id, synced_at').eq('lounge_id', loungeId).maybeSingle()
   if (!data || Date.parse(data.synced_at as string) > Date.parse(NEVER_SYNCED)) return
-  await syncCachePlayer(admin, loungeId, data.name as string, (data.discord_id as string | null) ?? null)
+  await syncCachePlayer(admin, loungeId, data.name as string, (data.discord_id as string | null) ?? null, true)
 }
 
 /** ¿Hay mesas de esta ficha sin su puesto individual? (se rellenan poco a poco en cada descarga completa) */
