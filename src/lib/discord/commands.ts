@@ -408,22 +408,23 @@ export const COMMANDS = [
     options: [
       { name: 'player', ...d('The player to compare yourself with', 'El jugador con el que compararte'), type: 6, required: true },
       {
+        name: 'relation',
+        ...d('Lounge: events as teammates, opponents or both (ignored in Tracks)', 'Lounge: eventos como compañeros, rivales o ambos (se ignora en Pistas)'),
+        type: 3,
+        required: true,
+        choices: [
+          { name: 'Both (default)', value: 'both', name_localizations: { 'es-ES': 'Ambos (por defecto)', 'es-419': 'Ambos (por defecto)' } },
+          { name: 'Teammates', value: 'team', name_localizations: { 'es-ES': 'Compañeros de equipo', 'es-419': 'Compañeros de equipo' } },
+          { name: 'Opponents', value: 'opponents', name_localizations: { 'es-ES': 'Rivales', 'es-419': 'Rivales' } },
+        ],
+      },
+      {
         name: 'mode',
         ...d('What to compare (default: Tracks)', 'Qué comparar (por defecto, Pistas)'),
         type: 3,
         choices: [
           { name: 'Tracks', value: 'tracks', name_localizations: { 'es-ES': 'Pistas', 'es-419': 'Pistas' } },
           { name: 'Lounge (events you both played, or overall)', value: 'lounge', name_localizations: { 'es-ES': 'Lounge (eventos en los que estáis los dos, o en general)', 'es-419': 'Lounge (eventos en los que estáis los dos, o en general)' } },
-        ],
-      },
-      {
-        name: 'relation',
-        ...d('Lounge: events where you were teammates, opponents or both (default: both)', 'Lounge: eventos en los que fuisteis compañeros, rivales o ambos (por defecto, ambos)'),
-        type: 3,
-        choices: [
-          { name: 'Both (default)', value: 'both', name_localizations: { 'es-ES': 'Ambos (por defecto)', 'es-419': 'Ambos (por defecto)' } },
-          { name: 'Teammates', value: 'team', name_localizations: { 'es-ES': 'Compañeros de equipo', 'es-419': 'Compañeros de equipo' } },
-          { name: 'Opponents', value: 'opponents', name_localizations: { 'es-ES': 'Rivales', 'es-419': 'Rivales' } },
         ],
       },
       eventsOption,
