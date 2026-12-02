@@ -72,8 +72,8 @@ describe('embeds de estadísticas', () => {
     for (const e of [compareEmbed({ name: 'Ana', rows: A }, { name: 'Bob', rows: B }, 'en', 'https://x.test', 'all'), swapped]) {
       const lists = (e.fields ?? []).filter((f) => f.name.includes('does better'))
       expect(lists.length).toBeGreaterThan(0)
-      for (const l of lists) expect(l.value).toMatch(/ +d+.d{2}/)
-      expect(JSON.stringify(e.fields)).not.toMatch(/ -d+.d{2}/)
+      for (const l of lists) expect(l.value).toMatch(/ \+\d+\.\d{2}/)
+      expect(JSON.stringify(e.fields)).not.toMatch(/ -\d+\.\d{2}/)
     }
   })
 })
