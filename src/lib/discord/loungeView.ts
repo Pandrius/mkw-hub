@@ -1,4 +1,5 @@
 import { loungeStatsFor, type LoungeCardLabels, type LoungeSummary } from '../loungeCard.js'
+import { rankColorInt } from '../loungeRanks.js'
 import { RECENT_ROWS, type LastCardLabels, type LastSummary } from '../loungeLast.js'
 import { msg, type BotLang } from './messages.js'
 import type { Embed } from './types.js'
@@ -7,6 +8,7 @@ import type { Embed } from './types.js'
 
 export { seasonScope, loungeStatsFor, type LoungeSummary } from '../loungeCard.js'
 
+/** Color del borde si no se sabe el MMR; si se sabe, es el del rango actual del jugador */
 const COLOR_LOUNGE = 0x22e07f
 /** Diseño de la tarjeta si no se elige otro: el mismo que las tablas */
 export const DEFAULT_CARD_DESIGN = 'official'
@@ -61,7 +63,7 @@ export function loungeEmbed(summary: LoungeSummary, o: LoungeEmbedOptions): Embe
     // Una línea de texto por si la imagen no se puede ver
     description: stats ? `${scope} · ${msg(o.lang, 'loungeSummaryLine', { mmr: stats.mmr, tables: stats.tables, winRate: stats.winRate })}` : scope,
     url: o.siteUrl,
-    color: COLOR_LOUNGE,
+    color: stats ? rankColorInt(stats.mmr) : COLOR_LOUNGE,
     image: { url: `${o.siteUrl}/api/table?${params.toString()}` },
     footer: { text: msg(o.lang, 'web') },
   }
@@ -107,7 +109,7 @@ export function lastEmbed(summary: LastSummary, o: LastEmbedOptions): Embed {
     title: `${summary.name} · ${msg(o.lang, 'cardLast')}`,
     description: msg(o.lang, 'lastDescription', { n: summary.events.length, total: summary.total }),
     url: o.siteUrl,
-    color: COLOR_LOUNGE,
+    color: summary.mmr ?? summary.events[0]?.newMmr ? rankColorInt((summary.mmr ?? summary.events[0]?.newMmr) as number) : COLOR_LOUNGE,
     image: { url: `${o.siteUrl}/api/table?${params.toString()}` },
     footer: { text: msg(o.lang, 'web') },
   }

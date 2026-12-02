@@ -26,3 +26,6 @@ export function rankOfMmr(mmr: number): LoungeRank {
   for (const r of LOUNGE_RANKS) if (mmr >= r.min) found = r
   return found
 }
+
+/** Color del rango de un MMR como número, para el borde de color de los mensajes de Discord */
+export const rankColorInt = (mmr: number): number => parseInt(rankOfMmr(mmr).color.replace('#', ''), 16)

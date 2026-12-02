@@ -2,6 +2,7 @@ import type { CompareCardData } from '../compareCard.js'
 import { avgPlace, type LoungeChange } from '../lounge.js'
 import type { LoungeSummary } from '../loungeCard.js'
 import { mean, round1 } from '../statMath.js'
+import { rankColorInt, rankOfMmr } from '../loungeRanks.js'
 import { DEFAULT_CARD_DESIGN } from './loungeView.js'
 import { msg, type BotLang } from './messages.js'
 import type { Embed } from './types.js'
@@ -11,7 +12,6 @@ import type { Embed } from './types.js'
 export type LoungeSide = { name: string; summary: LoungeSummary }
 
 const MIN = 60_000
-const COLOR_LOUNGE = 0x22e07f
 /** Dos cambios son de la misma mesa si son del mismo tier y número de equipos y de la misma hora (como al buscar el MMR de un compañero) */
 const SAME_TABLE_MS = 2 * MIN
 
@@ -57,7 +57,7 @@ const signed = (n: number) => `${n > 0 ? '+' : ''}${n}`
 const higher = (x: number | null, y: number | null): 'a' | 'b' | null => (x === null || y === null || x === y ? null : x > y ? 'a' : 'b')
 const lower = (x: number | null, y: number | null): 'a' | 'b' | null => (x === null || y === null || x === y ? null : x < y ? 'a' : 'b')
 
-export type LoungeCompareModel = CompareCardData & { together: boolean }
+export type LoungeCompareModel = CompareCardData & { together: boolean; /** MMR actual de quien compara, para el color del mensaje */ mmrA: number | null }
 
 /**
  * Lo que se compara: los eventos en los que han estado los dos o, si no hay ninguno, los de cada uno en general. `events` limita a los
@@ -87,16 +87,21 @@ export function loungeCompareModel(a: LoungeSide, b: LoungeSide, lang: BotLang, 
   const note = together ? msg(lang, 'compareLoungeOutscored', { a: a.name, b: b.name, aWins: outscore('a'), bWins: outscore('b'), total: shared.length }) : ''
   const ma = mmrOf(a)
   const mb = mmrOf(b)
+  // Todo lo que es MMR va del color del rango que le corresponde a esa cifra
+  const rankColor = (mmr: number | null) => (mmr === null || mmr <= 0 ? undefined : rankOfMmr(mmr).color)
   return {
     together,
+    mmrA: ma,
     nameA: a.name,
     nameB: b.name,
+    colorA: rankColor(ma),
+    colorB: rankColor(mb),
     kind: L.kind,
     scope,
     overall: msg(lang, 'compareOverall'),
     rows: [
-      { label: L.mmr, a: String(ma ?? '–'), b: String(mb ?? '–'), better: higher(ma, mb) },
-      { label: L.peak, a: String(peakOf(a) || '–'), b: String(peakOf(b) || '–'), better: higher(peakOf(a), peakOf(b)) },
+      { label: L.mmr, a: String(ma ?? '–'), b: String(mb ?? '–'), better: higher(ma, mb), colorA: rankColor(ma), colorB: rankColor(mb) },
+      { label: L.peak, a: String(peakOf(a) || '–'), b: String(peakOf(b) || '–'), better: higher(peakOf(a), peakOf(b)), colorA: rankColor(peakOf(a)), colorB: rankColor(peakOf(b)) },
       { label: L.events, a: String(la.tables), b: String(lb.tables), better: null },
       { label: L.wins, a: `${la.winRate}%`, b: `${lb.winRate}%`, better: higher(la.winRate, lb.winRate) },
       { label: L.avg, a: fixed(la.avgScore), b: fixed(lb.avgScore), better: higher(la.avgScore, lb.avgScore) },
@@ -127,7 +132,8 @@ export function loungeCompareEmbed(model: LoungeCompareModel, o: LoungeCompareEm
     title: `${model.nameA} vs ${model.nameB} · Lounge`,
     description: [model.scope, model.note].filter(Boolean).join('\n'),
     url: o.siteUrl,
-    color: COLOR_LOUNGE,
+    // El borde del mensaje es el color del rango actual de quien compara
+    color: model.mmrA ? rankColorInt(model.mmrA) : 0x22e07f,
     image: { url: `${o.siteUrl}/api/table?${params.toString()}` },
     footer: { text: msg(o.lang, 'web') },
   }

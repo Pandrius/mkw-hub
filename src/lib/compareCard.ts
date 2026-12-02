@@ -7,12 +7,24 @@ import { CARD_PAD, CARD_SCALE, CARD_W, SANS, cardBackground, cardEnv, cardFooter
 import { makeCanvas } from './canvasFactory.js'
 import type { WarDesign } from './warDesign.js'
 
-export type CompareRow = { label: string; a: string; b: string; /** Quién va mejor en esta fila (null = no se puntúa) */ better: 'a' | 'b' | null }
+export type CompareRow = {
+  label: string
+  a: string
+  b: string
+  /** Quién va mejor en esta fila (null = no se puntúa) */
+  better: 'a' | 'b' | null
+  /** Colores propios de cada cifra (el del rango, en las de MMR); sin indicar, el de acento o el apagado según quién gana */
+  colorA?: string
+  colorB?: string
+}
 export type CompareList = { /** A quién pertenece la lista (su color) */ side: 'a' | 'b'; title: string; rows: { label: string; own: string; other: string; gain: string }[] }
 
 export type CompareCardData = {
   nameA: string
   nameB: string
+  /** Color de cada nombre (el del rango actual de cada uno en el Lounge); sin indicar, acento y color del rival */
+  colorA?: string
+  colorB?: string
   /** Arriba a la derecha: «Lounge» o «Tracks» y, debajo, a qué se refiere («Events you both played in: 12») */
   kind: string
   scope: string
@@ -55,8 +67,8 @@ export function drawCompareCard(data: CompareCardData, design: WarDesign): HTMLC
   panelTitle(env, data.overall, CARD_PAD + 22, y + 32)
   const left = cx - 260
   const right = cx + 260
-  fitted(env, data.nameA, left, y + 80, 380, 800, 26, display, C.accent, 'right', 16)
-  fitted(env, data.nameB, right, y + 80, 380, 800, 26, display, C.away, 'left', 16)
+  fitted(env, data.nameA, left, y + 80, 380, 800, 26, display, data.colorA ?? C.accent, 'right', 16)
+  fitted(env, data.nameB, right, y + 80, 380, 800, 26, display, data.colorB ?? C.away, 'left', 16)
   ctx.fillStyle = C.line
   ctx.fillRect(CARD_PAD + 14, y + 92, innerW - 28, 1)
   data.rows.forEach((r, i) => {
@@ -70,7 +82,7 @@ export function drawCompareCard(data: CompareCardData, design: WarDesign): HTMLC
     const base = ry + 42
     fitted(env, r.label, cx, base - 4, 300, 700, 21, SANS, C.muted, 'center', 14)
     // Lo mejor de cada fila en su color; lo peor, más apagado
-    const tone = (side: 'a' | 'b') => (r.better === null ? C.ink : r.better === side ? (side === 'a' ? C.accent : C.away) : C.muted)
+    const tone = (side: 'a' | 'b') => (side === 'a' ? r.colorA : r.colorB) ?? (r.better === null ? C.ink : r.better === side ? (side === 'a' ? C.accent : C.away) : C.muted)
     fitted(env, r.a, left, base + 2, 400, 900, 36, display, tone('a'), 'right', 22)
     fitted(env, r.b, right, base + 2, 400, 900, 36, display, tone('b'), 'left', 22)
   })
