@@ -234,12 +234,16 @@ export function supabaseBotStore(db: SupabaseClient): BotStore {
     timeline: (profileId) => fetchTimeline(db, profileId),
 
     // Contrarreloj: escribe en time_trials, la misma tabla que la web
-    setTime: (actor, t) =>
-      rpc<number | null>('bot_set_time', { actor, track_id: t.trackId, category: t.category, nita: t.nita, time_ms: t.timeMs, proof_url: t.proofUrl }),
+    // Cualquiera puede subir tiempos (con o sin perfil en la web); borrar los de otra persona solo pueden los editores, moderadores y admins
+    setTime: (discordId, displayName, t) =>
+      rpc<number | null>('bot_set_time_any', { discord_user_id: discordId, display_name: displayName, track_id: t.trackId, category: t.category, nita: t.nita, time_ms: t.timeMs, proof_url: t.proofUrl }),
 
-    deleteTime: (actor, trackId, category, nita) => rpc<number | null>('bot_delete_time', { actor, track_id: trackId, category, nita }),
+    deleteTime: (discordId, trackId, category, nita) => rpc<number | null>('bot_delete_time_any', { discord_user_id: discordId, track_id: trackId, category, nita }),
 
-    timesOf: (profileId, category, nita, trackId) => fetchTimes(db, { profileIds: [profileId], category, nita, trackId }),
+    modDeleteTime: (actor, targetDiscordId, trackId, category, nita) =>
+      rpc<number | null>('bot_mod_delete_time', { actor, target_discord_id: targetDiscordId, track_id: trackId, category, nita }),
+
+    timesOf: (who, category, nita, trackId) => fetchTimes(db, { profileIds: who.profileId ? [who.profileId] : [], discordId: who.discordId, category, nita, trackId }),
 
     async teamTimes(teamId, category, nita, trackId) {
       const members = check(await db.from('team_members').select('profile_id').eq('team_id', teamId)) as { profile_id: string }[]
@@ -258,16 +262,18 @@ type TimeTrialRow = { track_id: string; time_ms: number; player_name: string; pr
 /** Tiempos de contrarreloj de unos perfiles en una categoría y modo (de una pista o de todas), paginados porque Supabase da 1000 filas como máximo */
 async function fetchTimes(
   db: SupabaseClient,
-  q: { profileIds: string[]; category: 'race' | 'flap'; nita: boolean; trackId?: string },
+  q: { profileIds: string[]; discordId?: string; category: 'race' | 'flap'; nita: boolean; trackId?: string },
 ): Promise<TimeRow[]> {
-  if (q.profileIds.length === 0) return []
+  // Por perfil y, si se da, también por Discord ID (los tiempos subidos sin cuenta en la web solo llevan eso)
+  const who = [...(q.profileIds.length ? [`profile_id.in.(${q.profileIds.join(',')})`] : []), ...(q.discordId && /^\d{1,25}$/.test(q.discordId) ? [`discord_id.eq.${q.discordId}`] : [])]
+  if (who.length === 0) return []
   const PAGE = 1000
   const out: TimeRow[] = []
   for (let from = 0; from < 10 * PAGE; from += PAGE) {
     let query = db
       .from('time_trials')
       .select('track_id, time_ms, player_name, profile_id')
-      .in('profile_id', q.profileIds)
+      .or(who.join(','))
       .eq('category', q.category)
       .eq('nita', q.nita)
     if (q.trackId) query = query.eq('track_id', q.trackId)

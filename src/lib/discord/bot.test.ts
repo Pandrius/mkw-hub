@@ -13,7 +13,9 @@ const TEAMS: TeamRef[] = [
   { id: 20, name: 'Alphabet', tag: 'ABC', logoUrl: null },
 ]
 
-type StoredTime = { profileId: string; trackId: string; category: 'race' | 'flap'; nita: boolean; timeMs: number; playerName: string }
+type StoredTime = { profileId: string | null; discordId: string; trackId: string; category: 'race' | 'flap'; nita: boolean; timeMs: number; playerName: string }
+/** Perfiles con permisos para borrar los tiempos de otros */
+const STAFF = ['profile-1']
 /** Miembros (perfiles) de los equipos de prueba */
 const TEAM_MEMBERS: Record<number, string[]> = { 10: ['profile-1', 'profile-2'] }
 
@@ -101,20 +103,25 @@ function memoryStore(
       ev.races = [...ev.races.filter((r) => r.race_no !== raceNo), race].sort((a, b) => a.race_no - b.race_no)
     },
     timeline: async (profileId) => timelines[profileId] ?? [],
-    async setTime(actor, t) {
-      const same = (r: StoredTime) => r.profileId === actor && r.trackId === t.trackId && r.category === t.category && r.nita === t.nita
+    async setTime(discordId, displayName, t) {
+      const profileId = linked[discordId] ?? null
+      const same = (r: StoredTime) => r.discordId === discordId && r.trackId === t.trackId && r.category === t.category && r.nita === t.nita
       const prev = times.filter(same).reduce<number | null>((m, r) => (m === null || r.timeMs < m ? r.timeMs : m), null)
       times = times.filter((r) => !same(r))
-      times.push({ profileId: actor, trackId: t.trackId, category: t.category, nita: t.nita, timeMs: t.timeMs, playerName: names[actor] ?? actor })
+      times.push({ profileId, discordId, trackId: t.trackId, category: t.category, nita: t.nita, timeMs: t.timeMs, playerName: profileId ? (names[profileId] ?? profileId) : displayName })
       return prev
     },
-    async deleteTime(actor, trackId, category, nita) {
-      const mine = times.filter((r) => r.profileId === actor && r.trackId === trackId && r.category === category && r.nita === nita)
+    async deleteTime(discordId, trackId, category, nita) {
+      const mine = times.filter((r) => r.discordId === discordId && r.trackId === trackId && r.category === category && r.nita === nita)
       times = times.filter((r) => !mine.includes(r))
       return mine.length ? Math.min(...mine.map((r) => r.timeMs)) : null
     },
-    timesOf: async (profileId, category, nita, trackId) =>
-      times.filter((r) => r.profileId === profileId && r.category === category && r.nita === nita && (!trackId || r.trackId === trackId)),
+    async modDeleteTime(actor, targetDiscordId, trackId, category, nita) {
+      if (!STAFF.includes(actor)) throw new Error('forbidden: only time editors, moderators and admins can delete other players times')
+      return store.deleteTime(targetDiscordId, trackId, category, nita)
+    },
+    timesOf: async (who, category, nita, trackId) =>
+      times.filter((r) => (r.discordId === who.discordId || (who.profileId !== null && r.profileId === who.profileId)) && r.category === category && r.nita === nita && (!trackId || r.trackId === trackId)),
     teamTimes: async (teamId, category, nita, trackId) =>
       times.filter((r) => (TEAM_MEMBERS[teamId] ?? []).includes(r.profileId ?? '') && r.category === category && r.nita === nita && (!trackId || r.trackId === trackId)),
     profileName: async (profileId) => names[profileId] ?? profileId,
@@ -608,6 +615,25 @@ describe('contrarreloj', () => {
     expect(embed(shown)).toMatchObject({ title: 'rDKP', description: 'Peckmat - `1:22.000`' })
   })
 
+  it('cualquiera sube tiempos sin estar registrado; el staff puede borrar los de otros, los demás no', async () => {
+    const { store } = memoryStore({ '111': 'profile-1', '222': 'profile-2' }, {}, { 'profile-1': 'Peckmat', 'profile-2': 'Bob' })
+    const anon = (name: string, options: CommandOption[]): Interaction => ({ ...call(name, options, '555'), member: { user: { id: '555', username: 'newbie', global_name: 'Newbie' } } })
+    const saved = await run(store, anon('time', [opt('track', 'rDKP'), opt('time', '1:30.000')]))
+    expect((saved as Out).data.content).toContain('Time saved')
+    expect(embed(saved).description).toBe('Newbie - `1:30.000`')
+    const shown = await run(store, anon('display_time', [opt('track', 'rDKP')]))
+    expect(embed(shown).description).toBe('Newbie - `1:30.000`')
+    const other = { name: 'player', type: 6, value: '555' }
+    // 222 no tiene permisos: no puede borrar el tiempo de 555
+    const denied = await run(store, call('delete_time', [opt('track', 'rDKP'), other], '222'))
+    expect((denied as Out).data.flags).toBe(EPHEMERAL)
+    // 111 es staff
+    const done = await run(store, call('delete_time', [opt('track', 'rDKP'), other], '111'))
+    expect((done as Out).data.content).toContain('deleted')
+    const gone = await run(store, anon('display_time', [opt('track', 'rDKP')]))
+    expect((gone as Out).data.flags).toBe(EPHEMERAL)
+  })
+
   it('el embed lleva la miniatura de la pista y a la izquierda el color de su placa', async () => {
     const { store } = memoryStore(people, {}, names)
     await run(store, call('time', [opt('track', 'rDKP'), opt('time', '1:23.456')]))
@@ -729,7 +755,7 @@ describe('/register', () => {
 
   it('los errores de «no estás conectado» remiten a /register', async () => {
     const { store } = memoryStore({})
-    const res = await handleInteraction(command('time', [opt('track', 'CC'), opt('time', '1:30.000')], '999'), store, SITE_DEFAULT)
+    const res = await handleInteraction(command('event', [{ name: 'start', type: 1, options: [opt('kind', 'lounge')] }], '999'), store, SITE_DEFAULT)
     expect((res as { data: { content: string } }).data.content).toContain('/register')
   })
 })

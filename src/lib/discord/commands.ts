@@ -397,8 +397,13 @@ export const COMMANDS = [
   {
     ...base,
     name: 'delete_time',
-    ...d('Delete your time on a track', 'Borra tu tiempo en una pista'),
-    options: [trackOption, flapOption, nitaOption],
+    ...d('Delete your time on a track (staff can delete another player’s)', 'Borra tu tiempo en una pista (el staff puede borrar el de otro jugador)'),
+    options: [
+      trackOption,
+      { name: 'player', ...d('Another player’s time (only editors, moderators and admins)', 'El tiempo de otro jugador (solo editores, moderadores y admins)'), type: 6 },
+      flapOption,
+      nitaOption,
+    ],
   },
   {
     ...base,

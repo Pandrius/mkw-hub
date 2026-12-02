@@ -105,12 +105,14 @@ export interface BotStore {
   timeline(profileId: string): Promise<TimedResult[]>
   /** Nombre de usuario del perfil en MKW Hub */
   profileName(profileId: string): Promise<string>
-  /** Guarda el tiempo del usuario sustituyendo al que tuviera en esa pista y modo; devuelve el anterior (null si no había) */
-  setTime(actor: string, t: { trackId: string; category: TtCategory; nita: boolean; timeMs: number; proofUrl: string | null }): Promise<number | null>
+  /** Guarda el tiempo de un Discord (con o sin perfil en la web) sustituyendo al que tuviera en esa pista y modo; devuelve el anterior (null si no había) */
+  setTime(discordId: string, displayName: string, t: { trackId: string; category: TtCategory; nita: boolean; timeMs: number; proofUrl: string | null }): Promise<number | null>
   /** Borra el tiempo del usuario en esa pista y modo; devuelve el que tenía (null si no tenía) */
-  deleteTime(actor: string, trackId: string, category: TtCategory, nita: boolean): Promise<number | null>
-  /** Tiempos de un perfil (de una pista o de todas) */
-  timesOf(profileId: string, category: TtCategory, nita: boolean, trackId?: string): Promise<TimeRow[]>
+  deleteTime(discordId: string, trackId: string, category: TtCategory, nita: boolean): Promise<number | null>
+  /** Borra el tiempo de OTRA persona (falso, por ejemplo): solo editores de contrarreloj, moderadores y admins; si no, lanza «forbidden» */
+  modDeleteTime(actor: string, targetDiscordId: string, trackId: string, category: TtCategory, nita: boolean): Promise<number | null>
+  /** Tiempos de una persona (de una pista o de todas): por su perfil y/o por su Discord ID */
+  timesOf(who: { profileId: string | null; discordId: string }, category: TtCategory, nita: boolean, trackId?: string): Promise<TimeRow[]>
   /** Tiempos de los miembros de un equipo (de una pista o de todas) */
   teamTimes(teamId: number, category: TtCategory, nita: boolean, trackId?: string): Promise<TimeRow[]>
 }
@@ -600,8 +602,19 @@ async function teamOfOption(ctx: Ctx, opts: Record<string, unknown>): Promise<Te
 
 const teamLabel = (t: TeamRef) => (t.name && t.name.toLowerCase() !== t.tag.toLowerCase() ? `${t.tag} · ${t.name}` : t.tag)
 
+/** Persona de los comandos de contrarreloj (quien escribe o la elegida en `player`): NO hace falta estar en MKW Hub */
+async function timeSubjectOf(ctx: Ctx, opts: Record<string, unknown>): Promise<{ discordId: string; profileId: string | null; name: string }> {
+  const picked = str(opts.player)
+  const id = picked ?? discordUserId(ctx.i)
+  if (!id) throw new UserError('noChannel')
+  const user = picked ? ctx.i.data?.resolved?.users?.[picked] : (ctx.i.member?.user ?? ctx.i.user)
+  const display = user?.global_name || user?.username || `<@${id}>`
+  const profileId = await ctx.store.profileForDiscord(id)
+  return { discordId: id, profileId, name: profileId ? await ctx.store.profileName(profileId).catch(() => display) : display }
+}
+
 async function setTime(ctx: Ctx, opts: Record<string, unknown>): Promise<InteractionResponse> {
-  const actor = await requireActor(ctx)
+  const me = await timeSubjectOf(ctx, {})
   const track = requireTrack(opts)
   const raw = str(opts.time) ?? ''
   const timeMs = parseTime(raw)
@@ -611,10 +624,10 @@ async function setTime(ctx: Ctx, opts: Record<string, unknown>): Promise<Interac
   if (proof && !/^https:\/\//i.test(proof)) throw new UserError('timeBadProof')
 
   const mode = modeOpts(opts)
-  const old = await ctx.store.setTime(actor, { trackId: track.id, category: categoryOf(mode), nita: mode.nita, timeMs, proofUrl: proof })
+  const old = await ctx.store.setTime(me.discordId, me.name, { trackId: track.id, category: categoryOf(mode), nita: mode.nita, timeMs, proofUrl: proof })
   const vars = { track: trackLabel(track.id), mode: modeLabel(ctx.lang, mode), time: clock(timeMs), old: old === null ? '' : clock(old) }
-  const who = await ctx.store.profileName(actor).catch(() => ctx.i.member?.user.username ?? ctx.i.user?.username ?? '')
-  const row: TimeRow = { trackId: track.id, timeMs, playerName: who, profileId: actor }
+  const who = me.name
+  const row: TimeRow = { trackId: track.id, timeMs, playerName: who, profileId: me.profileId }
   return reply({ content: msg(ctx.lang, old === null ? 'timeSaved' : 'timeReplaced', vars), embeds: [playerTimeEmbed(ctx.siteUrl, who, track.id, mode, row)] })
 }
 
@@ -628,8 +641,8 @@ async function showTime(ctx: Ctx, opts: Record<string, unknown>): Promise<Intera
     if (rows.length === 0) throw new UserError('timeNone', { ...vars, name: teamLabel(team) })
     return reply({ embeds: [teamTimeEmbed(ctx.siteUrl, teamLabel(team), track.id, mode, rows)] })
   }
-  const subject = await subjectOf(ctx, opts)
-  const rows = await ctx.store.timesOf(subject.profileId, categoryOf(mode), mode.nita, track.id)
+  const subject = await timeSubjectOf(ctx, opts)
+  const rows = await ctx.store.timesOf(subject, categoryOf(mode), mode.nita, track.id)
   const best = rows.reduce<TimeRow | null>((b, r) => (!b || r.timeMs < b.timeMs ? r : b), null)
   if (!best) throw new UserError('timeNone', { ...vars, name: subject.name })
   return reply({ embeds: [playerTimeEmbed(ctx.siteUrl, subject.name, track.id, mode, best)] })
@@ -643,18 +656,27 @@ async function showAllTimes(ctx: Ctx, opts: Record<string, unknown>): Promise<In
     if (rows.length === 0) throw new UserError('timeNoneAny', { name: teamLabel(team), mode: modeLabel(ctx.lang, mode) })
     return reply({ embeds: [allTimesEmbed(ctx.lang, teamLabel(team), mode, rows, true)] })
   }
-  const subject = await subjectOf(ctx, opts)
-  const rows = await ctx.store.timesOf(subject.profileId, categoryOf(mode), mode.nita)
+  const subject = await timeSubjectOf(ctx, opts)
+  const rows = await ctx.store.timesOf(subject, categoryOf(mode), mode.nita)
   if (rows.length === 0) throw new UserError('timeNoneAny', { name: subject.name, mode: modeLabel(ctx.lang, mode) })
   return reply({ embeds: [allTimesEmbed(ctx.lang, subject.name, mode, rows, false)] })
 }
 
 async function removeTime(ctx: Ctx, opts: Record<string, unknown>): Promise<InteractionResponse> {
-  const actor = await requireActor(ctx)
+  const me = await timeSubjectOf(ctx, {})
   const track = requireTrack(opts)
   const mode = modeOpts(opts)
   const vars = { track: trackLabel(track.id), mode: modeLabel(ctx.lang, mode) }
-  const old = await ctx.store.deleteTime(actor, track.id, categoryOf(mode), mode.nita)
+  const picked = str(opts.player)
+  // Los tiempos propios los borra cualquiera; los de otra persona (por ser falsos, por ejemplo), solo quien tenga permisos (lo comprueba la base de datos)
+  if (picked && picked !== me.discordId) {
+    const actor = await requireActor(ctx)
+    const target = await timeSubjectOf(ctx, opts)
+    const gone = await ctx.store.modDeleteTime(actor, picked, track.id, categoryOf(mode), mode.nita)
+    if (gone === null) throw new UserError('timeNothingToDeleteOther', { ...vars, name: target.name })
+    return reply({ content: msg(ctx.lang, 'timeDeletedOther', { ...vars, name: target.name, old: clock(gone) }) })
+  }
+  const old = await ctx.store.deleteTime(me.discordId, track.id, categoryOf(mode), mode.nita)
   if (old === null) throw new UserError('timeNothingToDelete', vars)
   return reply({ content: msg(ctx.lang, 'timeDeleted', { ...vars, old: clock(old) }) })
 }
