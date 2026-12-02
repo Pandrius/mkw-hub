@@ -404,9 +404,18 @@ export const COMMANDS = [
   {
     ...base,
     name: 'compare',
-    ...d('Compare your stats with another player’s, overall and track by track', 'Compara tus estadísticas con las de otro jugador, en general y pista a pista'),
+    ...d('Compare your stats with another player’s: track by track (default) or Lounge tables', 'Compara tus estadísticas con las de otro jugador: pista a pista (por defecto) o mesas del Lounge'),
     options: [
       { name: 'player', ...d('The player to compare yourself with', 'El jugador con el que compararte'), type: 6, required: true },
+      {
+        name: 'mode',
+        ...d('What to compare (default: Tracks)', 'Qué comparar (por defecto, Pistas)'),
+        type: 3,
+        choices: [
+          { name: 'Tracks', value: 'tracks', name_localizations: { 'es-ES': 'Pistas', 'es-419': 'Pistas' } },
+          { name: 'Lounge (tables together, or overall)', value: 'lounge', name_localizations: { 'es-ES': 'Lounge (mesas juntos, o en general)', 'es-419': 'Lounge (mesas juntos, o en general)' } },
+        ],
+      },
       eventsOption,
       typeOption,
     ],

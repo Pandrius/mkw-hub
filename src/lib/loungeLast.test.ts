@@ -3,7 +3,7 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { xAxisTicks } from './cardDraw'
 import type { LoungeChange } from './lounge'
-import { buildLastEvents, drawLastCard, modeOf, type LastCardLabels, type LastSummary } from './loungeLast'
+import { avgPlaceOf, buildLastEvents, drawLastCard, modeOf, type LastCardLabels, type LastSummary } from './loungeLast'
 import { renderCanvasPng, type FontReader } from './tableImageServer'
 import { parseDesign } from './warDesign'
 
@@ -69,6 +69,13 @@ describe('modo de juego', () => {
     expect(modeOf(null)).toBeNull()
   })
 
+  it('cada evento lleva su puesto individual (como FFA) y el récord de MMR', () => {
+    const out = buildLastEvents([change(1, { place: 3, newMmr: 9000 }), change(2, { place: 7 }), change(3)], 10)
+    expect(out.events.map((e) => e.place).sort()).toEqual([3, 7, null].sort())
+    expect(out.peak).toBeGreaterThanOrEqual(9000)
+    expect(avgPlaceOf(out.events)).toBe(5)
+  })
+
   it('cada evento lleva su modo', () => {
     const { events } = buildLastEvents([change(1, { numTeams: 12 }), change(2, { numTeams: 2 }), change(3, { numTeams: null })], 10)
     expect(events.map((e) => e.mode)).toEqual([null, '6v6', 'FFA'])
@@ -103,10 +110,11 @@ describe('tarjeta de las últimas mesas', () => {
   const labels: LastCardLabels = {
     title: 'Last events', subtitle: 'Lounge tables', shown: '', history: 'MMR over the last events', recent: 'Last 5 events',
     date: 'Date', tier: 'Tier', mode: 'Mode', score: 'Score', place: 'Place', change: 'MMR ±', mmr: 'MMR', partnersAvg: 'P.avg',
+    peak: 'Peak MMR', avgRank: 'Avg rank', net: 'MMR ±',
   }
   const render = async (n: number, preset = 'official') => {
-    const { events, total } = buildLastEvents(Array.from({ length: n }, (_, i) => change(i + 1)), n)
-    const summary: LastSummary = { name: 'ηβ Peckmat', mmr: 8002, total, events }
+    const { events, total, peak } = buildLastEvents(Array.from({ length: n }, (_, i) => change(i + 1)), n)
+    const summary: LastSummary = { name: 'ηβ Peckmat', mmr: 8002, peak, total, events }
     const png = await renderCanvasPng(readFont, () => drawLastCard(summary, labels, parseDesign({ preset, colors: {}, photo: null })))
     return { png: png!, width: png!.readUInt32BE(16), height: png!.readUInt32BE(20) }
   }

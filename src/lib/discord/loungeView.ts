@@ -25,8 +25,8 @@ export function loungeCardLabels(lang: BotLang, season: number | null): LoungeCa
     averages: msg(lang, 'cardAverages'),
     all: msg(lang, 'loungeAll'),
     noSq: msg(lang, 'loungeNoSq'),
-    partnersMmr: msg(lang, 'cardPartnerMmr'),
-    you: msg(lang, 'loungeYou'),
+    rankCol: msg(lang, 'cardRankShort'),
+    peak: msg(lang, 'cardPeak'),
     bestScore: msg(lang, 'cardBestWorst'),
     bestGain: msg(lang, 'cardBestGain'),
     worstLoss: msg(lang, 'cardWorstLoss'),
@@ -85,6 +85,9 @@ export function lastCardLabels(lang: BotLang, summary: Pick<LastSummary, 'events
     change: msg(lang, 'colChange'),
     mmr: msg(lang, 'colMmr'),
     partnersAvg: msg(lang, 'colPAvg'),
+    peak: msg(lang, 'cardPeak'),
+    avgRank: msg(lang, 'cardRankShort'),
+    net: msg(lang, 'loungeNet'),
   }
 }
 

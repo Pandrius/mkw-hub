@@ -5,9 +5,9 @@
  * la web. Lo de wars y eventos sin verificar llegará con otros parámetros. Lógica pura + el dibujo de la tarjeta (canvasFactory.ts), así que
  * sirve en el servidor. Sus imports llevan .js por las funciones de Vercel.
  */
-import { CARD_PAD, CARD_SCALE, CARD_W, SANS, cardBackground, cardEnv, cardFooter, cardHeader, fitted, lineChart, panel, panelTitle, text } from './cardDraw.js'
+import { CARD_PAD, CARD_SCALE, CARD_W, SANS, cardBackground, cardEnv, cardFooter, cardHeader, fitted, lineChart, panel, panelTitle, text, tile } from './cardDraw.js'
 import { makeCanvas } from './canvasFactory.js'
-import { formatOf, type LoungeChange, type LoungeFormat } from './lounge.js'
+import { avgPlace, formatOf, type LoungeChange, type LoungeFormat } from './lounge.js'
 import { LOUNGE_RANKS, rankOfMmr } from './loungeRanks.js'
 import type { WarDesign } from './warDesign.js'
 
@@ -24,6 +24,8 @@ export type LastEvent = {
   score: number | null
   /** Puesto del equipo en la mesa */
   rank: number | null
+  /** Puesto individual entre todos los jugadores de la mesa, como si fuera FFA (null si no se sabe) */
+  place: number | null
   delta: number
   newMmr: number
   /** Modo de juego: FFA, 2v2, 3v3, 4v4 o 6v6 (null si no se sabe) */
@@ -36,6 +38,8 @@ export type LastSummary = {
   name: string
   /** MMR actual en el Lounge (null si no hay cuenta enlazada) */
   mmr: number | null
+  /** Récord de MMR de la cuenta (null si no se sabe) */
+  peak: number | null
   /** Mesas que tiene en total */
   total: number
   /** Las más recientes primero */
@@ -54,7 +58,7 @@ export function modeOf(numTeams: number | null): string | null {
 }
 
 /** Las `count` últimas mesas del Lounge (más recientes primero) y cuántas hay en total; solo mesas, no bonus ni penalizaciones */
-export function buildLastEvents(changes: LoungeChange[], count: number): { events: LastEvent[]; total: number } {
+export function buildLastEvents(changes: LoungeChange[], count: number): { events: LastEvent[]; total: number; peak: number | null } {
   const tables = changes
     .filter((c) => c.reason === 'Table')
     .sort((a, b) => b.time.localeCompare(a.time) || b.changeId - a.changeId)
@@ -65,14 +69,18 @@ export function buildLastEvents(changes: LoungeChange[], count: number): { event
       tier: c.tier,
       score: c.score,
       rank: c.rank,
+      place: typeof c.place === 'number' && c.place > 0 ? c.place : null,
       delta: c.delta,
       newMmr: c.newMmr,
       mode: modeOf(c.numTeams),
       partnerAvg: c.partnerScores.length > 0 ? round1(c.partnerScores.reduce((a, b) => a + b, 0) / c.partnerScores.length) : null,
     }),
   )
-  return { events, total: tables.length }
+  return { events, total: tables.length, peak: changes.length ? Math.max(...changes.map((c) => c.newMmr)) : null }
 }
+
+/** Puesto individual medio de unos eventos ya montados, como si todos fueran FFA */
+export const avgPlaceOf = (events: LastEvent[]): number | null => avgPlace(events.map((e) => ({ place: e.place }) as LoungeChange))
 
 /** Textos de la tarjeta, ya en el idioma elegido */
 export type LastCardLabels = {
@@ -93,6 +101,10 @@ export type LastCardLabels = {
   change: string
   mmr: string
   partnersAvg: string
+  /** Tarjetas de arriba: récord de MMR, puesto medio (como FFA) y MMR ganado en los eventos enseñados */
+  peak: string
+  avgRank: string
+  net: string
 }
 
 const signed = (n: number) => `${n > 0 ? '+' : ''}${n}`
@@ -101,6 +113,7 @@ const day = (iso: string) => iso.slice(0, 10)
 const HEADER_H = 150
 const GAP = 16
 const CHART_H = 300
+const STRIP_H = 104
 const ROW_H = 52
 
 export function drawLastCard(summary: LastSummary, labels: LastCardLabels, design: WarDesign): HTMLCanvasElement {
@@ -108,7 +121,7 @@ export function drawLastCard(summary: LastSummary, labels: LastCardLabels, desig
   const recent = events.slice(0, RECENT_ROWS)
   const hasChart = events.length >= 2
   const tableH = 44 + 38 + recent.length * ROW_H + 14
-  const H = HEADER_H + (hasChart ? CHART_H + GAP : 0) + tableH + GAP + 44
+  const H = HEADER_H + STRIP_H + GAP + (hasChart ? CHART_H + GAP : 0) + tableH + GAP + 44
 
   const canvas = makeCanvas(CARD_W * CARD_SCALE, H * CARD_SCALE)
   const ctx = canvas.getContext('2d')
@@ -125,6 +138,18 @@ export function drawLastCard(summary: LastSummary, labels: LastCardLabels, desig
   const x0 = CARD_PAD
   const innerW = CARD_W - CARD_PAD * 2
   let y = HEADER_H
+
+  // Resumen de los eventos enseñados: récord de MMR, puesto medio (como si todas las mesas fueran FFA) y MMR ganado
+  const stripW = (innerW - GAP * 2) / 3
+  const net = events.reduce((a, e) => a + e.delta, 0)
+  const peak = Math.max(summary.peak ?? 0, ...events.map((e) => e.newMmr))
+  const strip: [string, string, string | undefined][] = [
+    [labels.peak, peak > 0 ? String(peak) : '–', peak > 0 ? rankOfMmr(peak).color : undefined],
+    [labels.avgRank, avgPlaceOf(events)?.toFixed(1) ?? '–', undefined],
+    [labels.net, signed(net), net > 0 ? C.green : net < 0 ? C.red : undefined],
+  ]
+  strip.forEach(([label, value, color], i) => tile(env, x0 + i * (stripW + GAP), y, stripW, STRIP_H, label, value, '', color, true))
+  y += STRIP_H + GAP
 
   // Gráfica del MMR: el primer punto es el evento más antiguo de los pedidos y el último, el más reciente
   if (hasChart) {

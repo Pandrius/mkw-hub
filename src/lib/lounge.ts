@@ -88,6 +88,12 @@ export function parseChanges(raw: RawChange[] | null | undefined, season: number
   return out.sort((a, b) => a.time.localeCompare(b.time) || a.changeId - b.changeId)
 }
 
+/** Puesto individual medio de unas mesas, como si todas fueran FFA (tu posición entre todos los jugadores, sin importar el equipo); null si no se conoce en ninguna */
+export function avgPlace(rows: LoungeChange[]): number | null {
+  const placed = rows.filter((t) => typeof t.place === 'number' && t.place > 0)
+  return placed.length ? round1(mean(placed.map((t) => t.place as number))) : null
+}
+
 /** Puesto individual de una puntuación entre todos los jugadores de la mesa (1 = la más alta; los empates comparten puesto). null si la puntuación no está en la mesa */
 export function placeInTable(table: LoungeTable, score: number): number | null {
   const all = table.teams.flatMap((t) => t.scores.map((s) => s.score))
@@ -437,7 +443,6 @@ export function computeLoungeStats(changes: LoungeChange[], tzOffsetMin = 0): Lo
   const lastScored = last.filter((t) => t.score !== null)
   const bestScore = scored.reduce<LoungeChange | null>((a, c) => (!a || (c.score as number) > (a.score as number) ? c : a), null)
   const worstScore = scored.reduce<LoungeChange | null>((a, c) => (!a || (c.score as number) < (a.score as number) ? c : a), null)
-  const placed = tables.filter((t) => typeof t.place === 'number' && t.place > 0)
 
   const weeks = [...byKey(tables, (t) => weekStart(t.time))].sort(([a], [b]) => a.localeCompare(b)).slice(-12)
   const local = (iso: string) => new Date(Date.parse(iso) + tzOffsetMin * MIN)
@@ -486,7 +491,7 @@ export function computeLoungeStats(changes: LoungeChange[], tzOffsetMin = 0): Lo
     weekly: weeks.map(([week, rows]) => ({ week, tables: rows.length, delta: rows.reduce((a, r) => a + r.delta, 0) })),
     byWeekday: [...byKey(tables, (t) => String(local(t.time).getUTCDay()))].map(([k, rows]) => group(k, rows)).sort((a, b) => Number(a.key) - Number(b.key)),
     byHour: [...byKey(tables, (t) => String(local(t.time).getUTCHours()))].map(([k, rows]) => group(k, rows)).sort((a, b) => Number(a.key) - Number(b.key)),
-    avgRank: placed.length ? round1(mean(placed.map((t) => t.place as number))) : null,
+    avgRank: avgPlace(tables),
   }
 }
 

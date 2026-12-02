@@ -587,6 +587,66 @@ describe('/delete', () => {
   })
 })
 
+describe('/compare mode:lounge', () => {
+  const compare = (options: CommandOption[]) => command('compare', [opt('mode', 'lounge'), ...options])
+  const player = (id: string): CommandOption => ({ name: 'player', type: 6, value: id })
+  const withUsers = (i: Interaction): Interaction => ({ ...i, data: { ...i.data, resolved: { users: { '333': { id: '333', username: 'sinweb' } } } } })
+  const field = (res: unknown) => (res as { data: { embeds: { description: string; fields: { value: string }[] }[] } }).data.embeds[0]
+
+  // Peckmat (7) y Sin Web (9) comparten 2 mesas (mismo tier/equipos y la misma hora); cada uno tiene además una mesa suya
+  const mine = { ...SUMMARY, mmr: 5200, maxMmr: 5300, changes: [change(1, { score: 90, place: 2 }), change(2, { score: 70, place: 5 }), change(5, { score: 100, place: 1, time: '2026-10-20T20:00:00Z', tier: 'A' })] }
+  const theirs = {
+    ...SUMMARY,
+    name: 'Sin Web',
+    mmr: 4800,
+    maxMmr: 4900,
+    changes: [change(11, { score: 80, place: 4, time: change(1).time }), change(12, { score: 85, place: 3, time: change(2).time }), change(13, { score: 60, place: 9, time: '2026-10-25T20:00:00Z', tier: 'C' })],
+  }
+
+  it('por defecto compara solo las mesas que habéis jugado juntos', async () => {
+    const { store } = memoryStore(undefined, undefined, undefined, { '7': mine, '9': theirs })
+    const res = await handleInteraction(withUsers(compare([player('333')])), store, SITE)
+    const e = field(res)
+    expect(e.description).toContain('juntos: 2')
+    // En la primera mesa hizo más puntos Peckmat (90 vs 80) y en la segunda Sin Web (85 vs 70)
+    expect(e.description).toContain('Peckmat hizo más puntos en 1 de 2 mesas; Sin Web, en 1.')
+    const table = e.fields[0].value
+    // Solo cuentan esas 2 mesas: media 80 de Peckmat, 82.5 de Sin Web, y el MMR y el máximo son los generales (el máximo es el mayor de la cuenta o de su historial)
+    expect(table).toMatch(/Mesas\s+2\s+2/)
+    expect(table).toMatch(/Media\s+80\.0\s+82\.5/)
+    expect(table).toMatch(/MMR máx\.\s+5300\s+5130/)
+  })
+
+  it('si no habéis coincidido en ninguna mesa, compara las estadísticas generales', async () => {
+    const solo = { ...theirs, changes: [change(13, { score: 60, place: 9, time: '2026-10-25T20:00:00Z', tier: 'C' })] }
+    const { store } = memoryStore(undefined, undefined, undefined, { '7': mine, '9': solo })
+    const e = field(await handleInteraction(withUsers(compare([player('333')])), store, SITE))
+    expect(e.description).toContain('No habéis jugado mesas juntos')
+    expect(e.fields[0].value).toMatch(/Mesas\s+3\s+1/)
+  })
+
+  it('events limita a las últimas N mesas', async () => {
+    const { store } = memoryStore(undefined, undefined, undefined, { '7': mine, '9': theirs })
+    const e = field(await handleInteraction(withUsers(compare([player('333'), opt('events', 1)])), store, SITE))
+    expect(e.description).toContain('juntos: 1')
+    expect(e.description).toContain('últimas 1 mesas')
+  })
+
+  it('no hace falta estar en MKW Hub y no se puede comparar contra uno mismo', async () => {
+    const { store } = memoryStore({}, undefined, undefined, { '7': mine, '9': theirs })
+    const ok = await handleInteraction(withUsers(compare([player('333')])), store, SITE)
+    expect(ok).toMatchObject({ data: { embeds: [{ title: 'Peckmat vs Sin Web · Lounge' }] } })
+    const self = await handleInteraction({ ...compare([{ name: 'player', type: 6, value: '111' }]), data: { name: 'compare', options: [opt('mode', 'lounge'), { name: 'player', type: 6, value: '111' }], resolved: { users: { '111': { id: '111', username: 'yo' } } } } }, store, SITE)
+    expect(self).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining('otra persona') } })
+  })
+
+  it('el modo por pistas sigue siendo el de por defecto', async () => {
+    const { store } = memoryStore()
+    const res = await handleInteraction(withUsers(command('compare', [player('333')])), store, SITE)
+    expect((res as { data: { content?: string } }).data.content ?? '').not.toContain('Lounge')
+  })
+})
+
 describe('/last', () => {
   const ev = (n: number): LastSummary['events'][number] => ({
     changeId: n,
@@ -594,12 +654,13 @@ describe('/last', () => {
     tier: 'SQ',
     score: 90,
     rank: 1,
+    place: 2,
     delta: 12,
     newMmr: 8002,
     mode: '6v6',
     partnerAvg: 70,
   })
-  const SUMMARY_LAST: LastSummary = { name: 'Peckmat', mmr: 8002, total: 9, events: [ev(9), ev(8), ev(7), ev(6), ev(5), ev(4), ev(3)] }
+  const SUMMARY_LAST: LastSummary = { name: 'Peckmat', mmr: 8002, peak: 8100, total: 9, events: [ev(9), ev(8), ev(7), ev(6), ev(5), ev(4), ev(3)] }
   const last = (options: CommandOption[] = []) => command('last', options)
   const imageOf = (res: unknown) => new URL((res as { data: { embeds: { image: { url: string } }[] } }).data.embeds[0].image.url)
 

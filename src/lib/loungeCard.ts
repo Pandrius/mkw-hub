@@ -5,7 +5,7 @@
  */
 import { CARD_PAD, CARD_SCALE, CARD_W, SANS, cardBackground, cardEnv, cardFooter, cardHeader, downsample, lineChart, panel, panelTitle, text, tile } from './cardDraw.js'
 import { makeCanvas } from './canvasFactory.js'
-import { computeLoungeStats, mmrSeries, type LoungeChange, type LoungeStats, type PartnerStats } from './lounge.js'
+import { avgPlace, computeLoungeStats, mmrSeries, type LoungeChange, type LoungeStats, type PartnerStats } from './lounge.js'
 import { LOUNGE_RANKS, rankOfMmr } from './loungeRanks.js'
 import type { WarDesign } from './warDesign.js'
 
@@ -48,8 +48,10 @@ export type LoungeCardLabels = {
   averages: string
   all: string
   noSq: string
-  partnersMmr: string
-  you: string
+  /** Cabecera de la columna del puesto medio de cada fila */
+  rankCol: string
+  /** Récord de MMR */
+  peak: string
   bestScore: string
   bestGain: string
   worstLoss: string
@@ -70,7 +72,7 @@ const CHART_H = 280
 const MINI_H = 104
 const ROW_H = 42
 
-type Row = { label: string; avg: number | null; partner: PartnerStats | null }
+type Row = { label: string; avg: number | null; partner: PartnerStats | null; rank: number | null }
 
 /** Alto de la imagen: depende de las filas de la tabla de medias */
 const cardHeight = (rows: number) => HEADER_H + TILE_H + GAP + CHART_H + GAP + (44 + 40 + rows * ROW_H + 12) + GAP + MINI_H + GAP + 50
@@ -80,10 +82,12 @@ export function drawLoungeCard(summary: LoungeSummary, requested: number | undef
   if (!stats) return null
 
   const split = stats.partnerSplit
+  // Puesto medio de cada fila como si todas las mesas fueran FFA: tu posición entre todos los jugadores, sin importar tu equipo
+  const tablesOnly = changes.filter((c) => c.reason === 'Table')
   const rows: Row[] = ([
-    { label: labels.all, avg: stats.avgScore, partner: split.all },
-    { label: labels.noSq, avg: stats.noSqAvgScore, partner: split.lounge },
-    { label: 'SQ', avg: stats.sqAvgScore, partner: split.sq },
+    { label: labels.all, avg: stats.avgScore, partner: split.all, rank: avgPlace(tablesOnly) },
+    { label: labels.noSq, avg: stats.noSqAvgScore, partner: split.lounge, rank: avgPlace(tablesOnly.filter((t) => t.tier !== 'SQ')) },
+    { label: 'SQ', avg: stats.sqAvgScore, partner: split.sq, rank: avgPlace(tablesOnly.filter((t) => t.tier === 'SQ')) },
   ] satisfies Row[]).filter((r) => r.avg !== null || r.partner !== null)
 
   const H = cardHeight(rows.length)
@@ -139,13 +143,13 @@ export function drawLoungeCard(summary: LoungeSummary, requested: number | undef
   })
   y += CHART_H + GAP
 
-  // Medias, media de los compañeros (P.avg) y su MMR
+  // Medias, media de los compañeros (P.avg) y puesto medio, con las columnas repartidas por todo el ancho
   const tableH = 44 + 40 + rows.length * ROW_H + 12
   panel(env, CARD_PAD, y, innerW, tableH)
   panelTitle(env, labels.averages, CARD_PAD + 22, y + 32)
   const right = CARD_PAD + innerW - 22
-  const cols = [right - 700, right - 580, right - 460, right - 360, right - 170, right] // Avg, P.avg, Diff, N, Partners MMR, You (bordes derechos)
-  const heads = ['Avg', 'P.avg', 'Diff', 'N', labels.partnersMmr, labels.you]
+  const cols = [right - 680, right - 510, right - 340, right - 170, right] // Avg, P.avg, Diff, N, Avg rank (bordes derechos)
+  const heads = ['Avg', 'P.avg', 'Diff', 'N', labels.rankCol]
   heads.forEach((h, i) => text(env, h.toUpperCase(), cols[i], y + 74, `800 15px ${display}`, C.muted, 'right'))
   ctx.fillStyle = C.line
   ctx.fillRect(CARD_PAD + 14, y + 84, innerW - 28, 1)
@@ -165,8 +169,7 @@ export function drawLoungeCard(summary: LoungeSummary, requested: number | undef
     num(fixed(p?.avgPartnerScore ?? null), cols[1])
     num(p ? signed(p.diff, 1) : '–', cols[2], !p ? C.muted : p.diff > 0 ? C.green : p.diff < 0 ? C.red : C.ink)
     num(p ? String(p.tables) : '–', cols[3], C.muted)
-    num(p?.avgPartnerMmr != null ? String(p.avgPartnerMmr) : '–', cols[4])
-    num(p?.avgOwnMmr != null ? String(p.avgOwnMmr) : '–', cols[5])
+    num(fixed(r.rank), cols[4])
   })
   y += tableH + GAP
 
@@ -176,7 +179,8 @@ export function drawLoungeCard(summary: LoungeSummary, requested: number | undef
     [labels.bestScore, stats.bestScore && stats.worstScore ? `${stats.bestScore.score} / ${stats.worstScore.score}` : '–', undefined],
     [labels.bestGain, stats.bestGain ? signed(stats.bestGain.delta) : '–', stats.bestGain ? C.green : undefined],
     [labels.worstLoss, stats.worstLoss ? signed(stats.worstLoss.delta) : '–', stats.worstLoss ? C.red : undefined],
-    [labels.avgRank, fixed(stats.avgRank), undefined],
+    // El récord de MMR, con el color de su rango
+    [labels.peak, String(stats.peak.mmr), rankOfMmr(stats.peak.mmr).color],
   ]
   mini.forEach(([label, value, color], i) => tile(env, CARD_PAD + i * (miniW + GAP), y, miniW, MINI_H, label, value, '', color, true))
   y += MINI_H + GAP

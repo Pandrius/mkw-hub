@@ -166,12 +166,12 @@ export function supabaseBotStore(db: SupabaseClient): BotStore {
     async lastLoungeEvents(loungeId, count) {
       const [chRes, accRes] = await Promise.all([
         db.from('lounge_cache_changes').select('*').eq('lounge_id', loungeId).eq('reason', 'Table').order('time', { ascending: false }).limit(5000),
-        db.from('lounge_cache_players').select('name, mmr').eq('lounge_id', loungeId).maybeSingle(),
+        db.from('lounge_cache_players').select('name, mmr, max_mmr').eq('lounge_id', loungeId).maybeSingle(),
       ])
       const changes = (check(chRes) as LoungeChangeRow[]).map(toLoungeChange)
-      const acc = check(accRes) as { name: string; mmr: number | null } | null
-      const { events, total } = buildLastEvents(changes, count)
-      return { name: acc?.name ?? String(loungeId), mmr: acc?.mmr ?? null, total, events }
+      const acc = check(accRes) as { name: string; mmr: number | null; max_mmr: number | null } | null
+      const { events, total, peak } = buildLastEvents(changes, count)
+      return { name: acc?.name ?? String(loungeId), mmr: acc?.mmr ?? null, peak: Math.max(acc?.max_mmr ?? 0, peak ?? 0) || null, total, events }
     },
 
     // Caché pública del Lounge (misma forma que lo que enseña la web en getLoungeData() de src/lib/loungeApi.ts)

@@ -14,7 +14,7 @@ const readFont: FontReader = async (file) => {
 
 const labels: LoungeCardLabels = {
   title: 'Lounge', season: 'Season 3', rank: 'Rank', mmr: 'MMR', tables: 'Tables', net: 'Net MMR', lastTen: 'Last 10', history: 'MMR history', averages: 'Averages',
-  all: 'All', noSq: 'No SQ', partnersMmr: 'Partners MMR', you: 'You', bestScore: 'Best / worst', bestGain: 'Biggest gain', worstLoss: 'Biggest loss', avgRank: 'Average rank',
+  all: 'All', noSq: 'No SQ', rankCol: 'Avg rank', peak: 'Peak MMR', bestScore: 'Best / worst', bestGain: 'Biggest gain', worstLoss: 'Biggest loss', avgRank: 'Average rank',
   max: 'max', wins: 'wins', streak: 'Streak',
 }
 
