@@ -817,7 +817,7 @@ export const ja: Record<MessageKey, string> = {
   'lg.noSq': 'SQなし：{n}',
   'lg.sqAvg': 'SQ：{n}',
   'lg.net': 'MMR増減',
-  'lg.avgRank': 'テーブルでの平均順位：{n}',
+  'lg.avgRank': '個人の平均順位：{n}',
   'lg.best': 'ベストスコア',
   'lg.bestHint': '期間内で最も得点の高かったテーブルです',
   'lg.streak': '最長のMMR上昇連続',

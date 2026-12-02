@@ -817,7 +817,7 @@ export const fr: Record<MessageKey, string> = {
   'lg.noSq': '{n} hors SQ',
   'lg.sqAvg': '{n} en SQ',
   'lg.net': 'MMR net',
-  'lg.avgRank': 'Classement moyen en table : {n}',
+  'lg.avgRank': 'Classement individuel moyen : {n}',
   'lg.best': 'Meilleur score',
   'lg.bestHint': 'La table avec le plus de points de toute la période',
   'lg.streak': 'Meilleure série de gains',

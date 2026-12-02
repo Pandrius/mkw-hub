@@ -35,6 +35,8 @@ export type LoungeChange = {
   partnerNames: (string | null)[]
   /** Posición del equipo en la mesa */
   rank: number | null
+  /** Puesto individual entre todos los jugadores de la mesa (1 = más puntos); se rellena aparte pidiendo la mesa al Lounge */
+  place?: number | null
   /** Q, SQ, A..G (y mezclas como CD, DE, EF) */
   tier: string | null
   numTeams: number | null
@@ -84,6 +86,12 @@ export function parseChanges(raw: RawChange[] | null | undefined, season: number
     })
   }
   return out.sort((a, b) => a.time.localeCompare(b.time) || a.changeId - b.changeId)
+}
+
+/** Puesto individual de una puntuación entre todos los jugadores de la mesa (1 = la más alta; los empates comparten puesto). null si la puntuación no está en la mesa */
+export function placeInTable(table: LoungeTable, score: number): number | null {
+  const all = table.teams.flatMap((t) => t.scores.map((s) => s.score))
+  return all.includes(score) ? 1 + all.filter((s) => s > score).length : null
 }
 
 /**
@@ -369,7 +377,7 @@ export type LoungeStats = {
   weekly: { week: string; tables: number; delta: number }[]
   byWeekday: Group[]
   byHour: Group[]
-  /** Posición media en la mesa (1 = primero) */
+  /** Puesto individual medio entre todos los jugadores de la mesa (1 = el que más puntos hizo) */
   avgRank: number | null
 }
 
@@ -429,7 +437,7 @@ export function computeLoungeStats(changes: LoungeChange[], tzOffsetMin = 0): Lo
   const lastScored = last.filter((t) => t.score !== null)
   const bestScore = scored.reduce<LoungeChange | null>((a, c) => (!a || (c.score as number) > (a.score as number) ? c : a), null)
   const worstScore = scored.reduce<LoungeChange | null>((a, c) => (!a || (c.score as number) < (a.score as number) ? c : a), null)
-  const ranked = tables.filter((t) => t.rank !== null)
+  const placed = tables.filter((t) => typeof t.place === 'number')
 
   const weeks = [...byKey(tables, (t) => weekStart(t.time))].sort(([a], [b]) => a.localeCompare(b)).slice(-12)
   const local = (iso: string) => new Date(Date.parse(iso) + tzOffsetMin * MIN)
@@ -478,7 +486,7 @@ export function computeLoungeStats(changes: LoungeChange[], tzOffsetMin = 0): Lo
     weekly: weeks.map(([week, rows]) => ({ week, tables: rows.length, delta: rows.reduce((a, r) => a + r.delta, 0) })),
     byWeekday: [...byKey(tables, (t) => String(local(t.time).getUTCDay()))].map(([k, rows]) => group(k, rows)).sort((a, b) => Number(a.key) - Number(b.key)),
     byHour: [...byKey(tables, (t) => String(local(t.time).getUTCHours()))].map(([k, rows]) => group(k, rows)).sort((a, b) => Number(a.key) - Number(b.key)),
-    avgRank: ranked.length ? round1(mean(ranked.map((t) => t.rank as number))) : null,
+    avgRank: placed.length ? round1(mean(placed.map((t) => t.place as number))) : null,
   }
 }
 

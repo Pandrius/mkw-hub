@@ -14,6 +14,7 @@ import {
   matchWars,
   parseChanges,
   partnerMmrBefore,
+  placeInTable,
   TABLE_LAG_MS,
   ZONE_SLACK_MS,
   type LoungeChange,
@@ -121,12 +122,13 @@ async function syncAccount(admin: SupabaseClient, profileId: string, found: { pl
   )
 
   // El MMR de los compañeros se averigua aparte y tarda: lo que ya estaba guardado se conserva al volver a guardar el historial
-  const { data: stored } = await admin.from('lounge_changes').select('change_id, reason, partner_mmrs, partner_names').eq('profile_id', profileId).limit(5000)
-  const known = new Map((stored ?? []).map((r) => [`${r.reason}|${r.change_id}`, r as { partner_mmrs: (number | null)[]; partner_names: (string | null)[] }]))
+  const { data: stored } = await admin.from('lounge_changes').select('change_id, reason, partner_mmrs, partner_names, player_place').eq('profile_id', profileId).limit(5000)
+  const known = new Map((stored ?? []).map((r) => [`${r.reason}|${r.change_id}`, r as { partner_mmrs: (number | null)[]; partner_names: (string | null)[]; player_place: number | null }]))
   for (const c of changes) {
     const k = known.get(`${c.reason}|${c.changeId}`)
     if (k && k.partner_mmrs.length === c.partnerIds.length) c.partnerMmrs = k.partner_mmrs
     if (k && k.partner_names.length === c.partnerIds.length) c.partnerNames = k.partner_names
+    if (k?.player_place) c.place = k.player_place
   }
 
   const { error } = await admin.from('lounge_players').upsert({
@@ -182,10 +184,12 @@ async function syncAccount(admin: SupabaseClient, profileId: string, found: { pl
       tier: c.tier,
       num_teams: c.numTeams,
       num_players: c.numPlayers,
+      player_place: c.place ?? null,
     }))
     const { error: e } = await admin.from('lounge_changes').upsert(rows, { onConflict: 'profile_id,reason,change_id' })
     if (e) throw new Error(e.message)
   }
+  await fillPlaces(admin, profileId, changes).catch((err) => console.error('places', err))
   await fillPartnerMmrs(admin, profileId, changes).catch((err) => console.error('partner mmr', err))
   return changes
 }
@@ -478,6 +482,42 @@ export async function fillPartnerMmrs(admin: SupabaseClient, profileId: string, 
       }),
     )
   }
+  return filled
+}
+
+/** Tiempo máximo de cada sincronización dedicado a descargar mesas para saber el puesto individual */
+const PLACE_BUDGET_MS = 8_000
+
+/**
+ * Averigua el puesto individual del jugador en cada mesa (entre todos los jugadores, por puntos; los empates comparten puesto).
+ * El id del cambio de MMR de una mesa es el id de la mesa. Empieza por las más recientes y lo que falte se completa en la
+ * siguiente sincronización.
+ */
+export async function fillPlaces(admin: SupabaseClient, profileId: string, changes: LoungeChange[]): Promise<number> {
+  const need = changes.filter((c) => c.reason === 'Table' && !c.place && c.score !== null).sort((a, b) => b.time.localeCompare(a.time))
+  let filled = 0
+  let next = 0
+  const started = Date.now()
+  await Promise.all(
+    Array.from({ length: PARTNER_CONCURRENCY }, async () => {
+      while (next < need.length && Date.now() - started < PLACE_BUDGET_MS) {
+        const c = need[next++]
+        try {
+          const t = await loungeGet<LoungeTable>(`table?tableId=${c.changeId}`)
+          if (!t) continue
+          const place = placeInTable(t, c.score as number)
+          if (!place) continue
+          const { error } = await admin.from('lounge_changes').update({ player_place: place }).eq('profile_id', profileId).eq('reason', 'Table').eq('change_id', c.changeId)
+          if (!error) {
+            c.place = place
+            filled++
+          }
+        } catch {
+          // se reintenta en la siguiente sincronización
+        }
+      }
+    }),
+  )
   return filled
 }
 

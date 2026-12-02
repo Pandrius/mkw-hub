@@ -62,6 +62,7 @@ type ChangeRow = {
   partner_mmrs: (number | null)[]
   partner_names: (string | null)[]
   rank: number | null
+  player_place: number | null
   tier: string | null
   num_teams: number | null
   num_players: number | null
@@ -108,6 +109,7 @@ export async function getLoungeData(profileId: string): Promise<LoungeData | nul
       partnerMmrs: c.partner_mmrs ?? [],
       partnerNames: c.partner_names ?? [],
       rank: c.rank,
+      place: c.player_place,
       tier: c.tier,
       numTeams: c.num_teams,
       numPlayers: c.num_players,

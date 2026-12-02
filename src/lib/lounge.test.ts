@@ -17,6 +17,7 @@ import {
   weekStart,
   type LoungeChange,
   type LoungeTable,
+  placeInTable,
 } from './lounge'
 
 let nextId = 1
@@ -182,10 +183,10 @@ describe('computeLoungeStats', () => {
   })
 
   const base: LoungeChange[] = [
-    change({ time: '2026-10-05T10:00:00Z', newMmr: 7100, delta: 100, score: 100, tier: 'C', numTeams: 12, rank: 1 }),
-    change({ time: '2026-10-06T10:00:00Z', newMmr: 7000, delta: -100, score: 60, tier: 'SQ', numTeams: 6, rank: 4, partnerScores: [80] }),
-    change({ time: '2026-10-07T10:00:00Z', newMmr: 7150, delta: 150, score: 110, tier: 'SQ', numTeams: 6, rank: 1, partnerScores: [90] }),
-    change({ time: '2026-10-08T10:00:00Z', newMmr: 7200, delta: 50, score: 90, tier: 'C', numTeams: 12, rank: 3 }),
+    change({ time: '2026-10-05T10:00:00Z', newMmr: 7100, delta: 100, score: 100, tier: 'C', numTeams: 12, rank: 1, place: 1 }),
+    change({ time: '2026-10-06T10:00:00Z', newMmr: 7000, delta: -100, score: 60, tier: 'SQ', numTeams: 6, rank: 4, place: 5, partnerScores: [80] }),
+    change({ time: '2026-10-07T10:00:00Z', newMmr: 7150, delta: 150, score: 110, tier: 'SQ', numTeams: 6, rank: 1, place: 2, partnerScores: [90] }),
+    change({ time: '2026-10-08T10:00:00Z', newMmr: 7200, delta: 50, score: 90, tier: 'C', numTeams: 12, rank: 3, place: 1 }),
   ]
 
   it('resumen: MMR, pico, victorias y medias', () => {
@@ -205,6 +206,14 @@ describe('computeLoungeStats', () => {
     expect(s.bestGain?.delta).toBe(150)
     expect(s.worstLoss?.delta).toBe(-100)
     expect(s.avgRank).toBe(2.3)
+  })
+
+  it('puesto individual en la mesa: empates comparten puesto', () => {
+    const table = { id: 1, createdOn: '', tier: 'SQ', numTeams: 2, numPlayers: 4, teams: [{ rank: 1, scores: [{ score: 100 }, { score: 80 }] }, { rank: 2, scores: [{ score: 80 }, { score: 60 }] }] }
+    expect(placeInTable(table, 100)).toBe(1)
+    expect(placeInTable(table, 80)).toBe(2)
+    expect(placeInTable(table, 60)).toBe(4)
+    expect(placeInTable(table, 50)).toBeNull()
   })
 
   it('rachas de mesas ganando MMR', () => {

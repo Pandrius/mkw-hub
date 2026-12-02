@@ -41,6 +41,7 @@ type LoungeChangeRow = {
   partner_mmrs: (number | null)[] | null
   partner_names: (string | null)[] | null
   rank: number | null
+  player_place: number | null
   tier: string | null
   num_teams: number | null
   num_players: number | null
@@ -59,6 +60,7 @@ const toLoungeChange = (c: LoungeChangeRow): LoungeChange => ({
   partnerMmrs: c.partner_mmrs ?? [],
   partnerNames: c.partner_names ?? [],
   rank: c.rank,
+  place: c.player_place,
   tier: c.tier,
   numTeams: c.num_teams,
   numPlayers: c.num_players,

@@ -816,7 +816,7 @@ export const es = {
   'lg.noSq': '{n} sin SQ',
   'lg.sqAvg': '{n} en SQ',
   'lg.net': 'MMR neto',
-  'lg.avgRank': 'Puesto medio en la mesa: {n}',
+  'lg.avgRank': 'Puesto individual medio en la mesa: {n}',
   'lg.best': 'Mejor puntuación',
   'lg.bestHint': 'La mesa con más puntos de todo el periodo',
   'lg.streak': 'Mejor racha de subidas',
