@@ -109,11 +109,9 @@ export function achChoices(lang: BotLang, query: string): { name: string; value:
 const BAR = 10
 const bar = (f: number) => '▰'.repeat(Math.round(f * BAR)) + '▱'.repeat(BAR - Math.round(f * BAR))
 
-/** Colores ANSI de Discord (bloques ```ansi) más parecidos al metal de cada nivel: sin nivel, bronce, plata, oro, platino, esmeralda */
-const ANSI = ['30', '31', '37', '33', '36', '32']
-const ESC = String.fromCharCode(27)
-const paint = (tier: number, text: string, bold = true) => `${ESC}[${bold ? 1 : 0};${ANSI[Math.min(tier, 5)]}m${text}${ESC}[0m`
-const ansiBlock = (lines: string[]) => '```ansi\n' + lines.join('\n') + '\n```'
+/** Cuadrado del color de cada nivel (los emoji se ven igual en todas partes): sin nivel, bronce, plata, oro, platino, esmeralda */
+const SQUARES = ['⬛', '🟧', '⬜', '🟨', '🟦', '🟩']
+const mark = (tier: number, text: string) => `${SQUARES[Math.min(tier, 5)]} **${text}**`
 
 /** Imagen de la medalla (la misma de la web) con su nivel, dibujada por api/table */
 export function medalImageUrl(siteUrl: string, e: Pick<AchEntry, 'key' | 'glyph' | 'progress'>): string {
@@ -136,11 +134,11 @@ export function achEmbed(lang: BotLang, who: string, e: AchEntry, siteUrl: strin
       : `${bar(f)} **${count}** / ${next} (${Math.floor(f * 100)} %)\n${
           es ? `Te faltan **${next - count}** para ${nextLabel}` : `**${next - count}** to go for ${nextLabel}`
         }`
-  // Escalera de niveles: cada nivel con el color de su metal (gris si aún no se tiene)
+  // Escalera de niveles: cada nivel con el cuadrado de su metal (negro si aún no se tiene)
   const ladder = e.thresholds.map((t, i) => {
     const lvl = e.single ? SINGLE_NEXT : i + 1
     const got = tier >= i + 1
-    return `${got ? '✔' : '·'} ${paint(got ? lvl : 0, tierName(lang, e, lvl), got)} · ${t}`
+    return got ? `${mark(lvl, tierName(lang, e, lvl))} · ${t} ✔` : `${SQUARES[0]} ${tierName(lang, e, lvl)} · ${t}`
   })
   return {
     title: `${achName(lang, e)} · ${who}`,
@@ -149,9 +147,9 @@ export function achEmbed(lang: BotLang, who: string, e: AchEntry, siteUrl: strin
     color: TIER_COLORS[Math.min(tier, 5)],
     thumbnail: { url: medalImageUrl(siteUrl, e) },
     fields: [
-      { name: es ? 'Nivel' : 'Level', value: ansiBlock([paint(tier, tierLabel)]), inline: true },
+      { name: es ? 'Nivel' : 'Level', value: mark(tier, tierLabel), inline: true },
       { name: es ? 'Progreso' : 'Progress', value: progress },
-      { name: es ? 'Niveles' : 'Tiers', value: ansiBlock(ladder) },
+      { name: es ? 'Niveles' : 'Tiers', value: ladder.join('\n') },
     ],
     footer: { text: es ? 'Solo cuentan los eventos verificados' : 'Only verified events count' },
   }
