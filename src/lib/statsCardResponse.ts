@@ -8,7 +8,6 @@
  * guardada de antes. Sus imports llevan .js por las funciones de Vercel.
  */
 import { createClient } from '@supabase/supabase-js'
-import { refreshLoungeIfStale } from './loungeSync.js'
 import { lastCardLabels, loungeCardLabels } from './discord/loungeView.js'
 import { tracksCardLabels } from './discord/tracksView.js'
 import { asFilter } from './discord/statsView.js'
@@ -45,8 +44,6 @@ export async function statsCardResponse(url: URL): Promise<Response> {
 
   try {
     const admin = createClient(supabaseUrl, secretKey, { auth: { persistSession: false } })
-    // Datos del Lounge de más de 30 min: se descargan de nuevo antes de dibujar (Discord ya dio su respuesta; la imagen tiene 30 s)
-    if (kind !== 'tracks') await refreshLoungeIfStale(admin, profileId)
     const store = supabaseBotStore(admin)
     const read = fontReader(url.origin)
     let png: Buffer | null

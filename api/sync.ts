@@ -14,7 +14,7 @@ import { timingSafeEqual } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 import { MKWRS_CSV_URL, findUnknownTrackNames, parseWorldRecords } from '../src/lib/mkwrs.js'
 import { loadCommunity } from '../src/lib/communityServer.js'
-import { reverifyPending } from '../src/lib/loungeSync.js'
+import { reverifyPending, syncStaleLounge } from '../src/lib/loungeSync.js'
 import { syncAllRegisteredUsersMkc } from '../src/lib/mkc.js'
 
 const CHUNK_SIZE = 500
@@ -38,6 +38,16 @@ export async function GET(request: Request): Promise<Response> {
 
   if (!isAuthorized) {
     return new Response('Unauthorized', { status: 401 })
+  }
+
+  // Trabajo ligero y frecuente: refresca el Lounge de los jugadores enlazados (lo lanza pg_cron cada 20 min)
+  if (new URL(request.url).searchParams.get('job') === 'lounge') {
+    try {
+      return Response.json({ ok: true, ...(await syncStaleLounge(supabase)) })
+    } catch (err) {
+      console.error('lounge job', err)
+      return Response.json({ ok: false }, { status: 500 })
+    }
   }
 
   const startedAt = new Date().toISOString()
