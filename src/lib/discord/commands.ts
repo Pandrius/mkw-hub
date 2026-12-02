@@ -416,6 +416,16 @@ export const COMMANDS = [
           { name: 'Lounge (events you both played, or overall)', value: 'lounge', name_localizations: { 'es-ES': 'Lounge (eventos en los que estáis los dos, o en general)', 'es-419': 'Lounge (eventos en los que estáis los dos, o en general)' } },
         ],
       },
+      {
+        name: 'relation',
+        ...d('Lounge: events where you were teammates, opponents or both (default: both)', 'Lounge: eventos en los que fuisteis compañeros, rivales o ambos (por defecto, ambos)'),
+        type: 3,
+        choices: [
+          { name: 'Both (default)', value: 'both', name_localizations: { 'es-ES': 'Ambos (por defecto)', 'es-419': 'Ambos (por defecto)' } },
+          { name: 'Teammates', value: 'team', name_localizations: { 'es-ES': 'Compañeros de equipo', 'es-419': 'Compañeros de equipo' } },
+          { name: 'Opponents', value: 'opponents', name_localizations: { 'es-ES': 'Rivales', 'es-419': 'Rivales' } },
+        ],
+      },
       eventsOption,
       typeOption,
       { name: 'design', ...d('Card design (default: Official)', 'Diseño de la tarjeta (por defecto, Oficial)'), type: 3, choices: DESIGN_CHOICES },

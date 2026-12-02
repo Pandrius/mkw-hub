@@ -23,7 +23,7 @@ import {
 } from './parse.js'
 import { helpEmbed } from './help.js'
 import { finishSummaryEmbed, scoreboardEmbed } from './render.js'
-import { loungeCompareEmbed, loungeCompareModel } from './loungeCompare.js'
+import { loungeCompareEmbed, loungeCompareModel, type Relation } from './loungeCompare.js'
 import { asFilter, compareEmbed, selectTimeline, trackCompareModel, trackEmbed } from './statsView.js'
 import { computePlayerAnalytics } from '../playerAnalytics.js'
 import { parseTracksShow } from '../tracksCard.js'
@@ -574,13 +574,19 @@ async function showLoungeCompare(ctx: Ctx, opts: Record<string, unknown>): Promi
   const [me, other] = await Promise.all([loungeSubjectOf(ctx, {}), loungeSubjectOf(ctx, opts)])
   if (me.loungeId === other.loungeId) throw new UserError('compareSelf')
   const [a, b] = await Promise.all([ctx.store.lounge(me.loungeId), ctx.store.lounge(other.loungeId)])
-  const model = a && b ? loungeCompareModel({ name: a.name || me.name, summary: a }, { name: b.name || other.name, summary: b }, ctx.lang, int(opts.events)) : null
+  const relation: Relation = opts.relation === 'team' || opts.relation === 'opponents' ? opts.relation : 'both'
+  const model =
+    a && b
+      ? loungeCompareModel({ name: a.name || me.name, summary: a, id: me.loungeId }, { name: b.name || other.name, summary: b, id: other.loungeId }, ctx.lang, int(opts.events), relation)
+      : null
   // Quien aún no tiene la ficha descargada la tendrá en cuanto alguien pida su /stats o /last
+  if (!model && a && b && relation !== 'both' && a.changes.length > 0 && b.changes.length > 0) throw new UserError('loungeNoShared', { a: a.name || me.name, b: b.name || other.name })
   if (!model) throw new UserError('loungeNoTables', { name: !a || a.changes.length === 0 ? me.name : other.name })
   const embed = loungeCompareEmbed(model, {
     aId: me.loungeId,
     bId: other.loungeId,
     events: int(opts.events),
+    relation,
     design: str(opts.design),
     lang: ctx.lang,
     siteUrl: ctx.siteUrl,

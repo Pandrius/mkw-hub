@@ -639,6 +639,25 @@ describe('/compare mode:lounge', () => {
     expect(e.description).toContain('últimos 1 eventos')
   })
 
+  it('relation separa los eventos en los que fuisteis compañeros de los de rivales', async () => {
+    // En el primer evento Sin Web (id 9) era compañero de Peckmat; en el segundo, rival
+    const withMate = { ...mine, changes: [change(1, { score: 90, place: 2, partnerIds: [9], delta: 20 }), ...mine.changes.slice(1)] }
+    const { store } = memoryStore(undefined, undefined, undefined, { '7': withMate, '9': theirs })
+    const team = field(await handleInteraction(withUsers(compare([player('333'), opt('relation', 'team')])), store, SITE))
+    expect(team.description).toContain('Eventos del Lounge como compañeros de equipo: 1')
+    expect(new URL(team.image.url).searchParams.get('rel')).toBe('team')
+    const opp = field(await handleInteraction(withUsers(compare([player('333'), opt('relation', 'opponents')])), store, SITE))
+    expect(opp.description).toContain('como rivales: 1')
+    // El modelo de compañeros suma lo ganado entre los dos y lo dice en la nota
+    const m = loungeCompareModel({ name: 'Peckmat', summary: withMate, id: 7 }, { name: 'Sin Web', summary: theirs, id: 9 }, 'es', undefined, 'team')!
+    expect(m.note).toContain('Juntos: 1-0 · +30 MMR entre los dos')
+    expect(m.rows.find((r) => r.label === 'Eventos')).toMatchObject({ a: '1', b: '1' })
+    // Sin eventos así no se cae a las estadísticas generales: se avisa
+    const { store: other } = memoryStore(undefined, undefined, undefined, { '7': mine, '9': theirs })
+    const none = await handleInteraction(withUsers(compare([player('333'), opt('relation', 'team')])), other, SITE)
+    expect(none).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining('no tienen eventos del Lounge en común') } })
+  })
+
   it('no hace falta estar en MKW Hub y no se puede comparar contra uno mismo', async () => {
     const { store } = memoryStore({}, undefined, undefined, { '7': mine, '9': theirs })
     const ok = await handleInteraction(withUsers(compare([player('333')])), store, SITE)

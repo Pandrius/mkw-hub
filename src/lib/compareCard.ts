@@ -31,7 +31,7 @@ export type CompareCardData = {
   /** Título del panel de cifras */
   overall: string
   rows: CompareRow[]
-  /** Frase de debajo de las cifras (en cuántos eventos o pistas gana cada uno) */
+  /** Frases de debajo de las cifras (en cuántos eventos o pistas gana cada uno, lo ganado entre los dos…), una por línea */
   note: string
   /** Pistas donde va mejor cada uno (vacío en la comparación del Lounge) */
   lists: CompareList[]
@@ -45,7 +45,8 @@ const LIST_ROW_H = 48
 export function drawCompareCard(data: CompareCardData, design: WarDesign): HTMLCanvasElement {
   const lists = data.lists.filter((l) => l.rows.length > 0)
   const listRows = Math.max(0, ...lists.map((l) => l.rows.length))
-  const statsH = 44 + 56 + data.rows.length * ROW_H + (data.note ? 52 : 14)
+  const noteLines = data.note ? data.note.split('\n') : []
+  const statsH = 44 + 56 + data.rows.length * ROW_H + (noteLines.length ? 22 + noteLines.length * 30 : 14)
   const listsH = lists.length ? 56 + listRows * LIST_ROW_H + 14 : 0
   const H = HEADER_H + statsH + (lists.length ? GAP + listsH : 0) + GAP + 44
 
@@ -86,7 +87,7 @@ export function drawCompareCard(data: CompareCardData, design: WarDesign): HTMLC
     fitted(env, r.a, left, base + 2, 400, 900, 36, display, tone('a'), 'right', 22)
     fitted(env, r.b, right, base + 2, 400, 900, 36, display, tone('b'), 'left', 22)
   })
-  if (data.note) fitted(env, data.note, cx, y + statsH - 20, innerW - 60, 600, 20, SANS, C.muted, 'center', 14)
+  noteLines.forEach((line, i) => fitted(env, line, cx, y + statsH - 14 - (noteLines.length - 1 - i) * 30, innerW - 60, 600, 20, SANS, C.muted, 'center', 14))
   y += statsH + GAP
 
   // Pistas: dónde va mejor cada uno, con su media, la del otro y lo que le saca (siempre con +)

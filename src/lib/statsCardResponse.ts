@@ -79,7 +79,9 @@ async function compareCardResponse(url: URL): Promise<Response> {
       if (!Number.isInteger(a) || !Number.isInteger(b) || a < 1 || b < 1) return new Response('Bad request', { status: 400 })
       await Promise.all([ensureCachePlayer(admin, a), ensureCachePlayer(admin, b)])
       const [sa, sb] = await Promise.all([store.lounge(a), store.lounge(b)])
-      model = sa && sb ? loungeCompareModel({ name: sa.name, summary: sa }, { name: sb.name, summary: sb }, lang, events) : null
+      const rel = url.searchParams.get('rel')
+      const relation = rel === 'team' || rel === 'opponents' ? rel : 'both'
+      model = sa && sb ? loungeCompareModel({ name: sa.name, summary: sa, id: a }, { name: sb.name, summary: sb, id: b }, lang, events, relation) : null
     } else if (mode === 'tracks') {
       const p = url.searchParams.get('p') ?? ''
       if (!UUID.test(p) || !UUID.test(other)) return new Response('Bad request', { status: 400 })
