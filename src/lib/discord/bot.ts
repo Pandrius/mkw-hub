@@ -29,6 +29,7 @@ import { parseTracksShow } from '../tracksCard.js'
 import { tracksEmbed } from './tracksView.js'
 import { buildWarTable } from '../warTable.js'
 import { parseTablePlayers, tableEmbed, type TableTeamInput } from './tableView.js'
+import { achEmbed, achEntries, achChoices, defaultEntry, findEntry } from './achView.js'
 import { allTimesEmbed, categoryOf, clock, modeLabel, playerTimeEmbed, teamTimeEmbed, trackLabel, type TimeRow, type TtCategory, type TtMode } from './timeView.js'
 import {
   EPHEMERAL,
@@ -544,6 +545,17 @@ async function showLast(ctx: Ctx, opts: Record<string, unknown>): Promise<Intera
   })
 }
 
+/** /show_ach: progreso en un logro o insignia (por defecto, el de mayor nivel que esté más cerca del siguiente) */
+async function showAch(ctx: Ctx, opts: Record<string, unknown>): Promise<InteractionResponse> {
+  const subject = await subjectOf(ctx, opts)
+  // Los logros y las insignias solo cuentan eventos verificados, igual que en la web
+  const entries = achEntries((await ctx.store.timeline(subject.profileId)).filter((r) => r.verified))
+  const wanted = str(opts.achievement)?.trim()
+  const entry = wanted ? findEntry(entries, wanted, ctx.lang) : defaultEntry(entries)
+  if (!entry) throw new UserError('unknownAch', { name: wanted ?? '' })
+  return reply({ embeds: [achEmbed(ctx.lang, subject.name, entry, ctx.siteUrl)] })
+}
+
 async function showTrack(ctx: Ctx, opts: Record<string, unknown>): Promise<InteractionResponse> {
   const track = findTrack(str(opts.track))
   if (!track) throw new UserError('unknownTrack', { track: str(opts.track) ?? '' })
@@ -755,6 +767,7 @@ async function autocomplete(ctx: Ctx): Promise<InteractionResponse> {
     }
   }
   if (focused?.name === 'track') choices = trackChoices(str(focused.value))
+  if (focused?.name === 'achievement') choices = achChoices(ctx.lang, str(focused.value) ?? '')
   if (focused?.name === 'show' && ctx.i.data?.name === 'stats') {
     const q = (str(focused.value) ?? '').trim().toLowerCase()
     choices = [
@@ -815,6 +828,7 @@ export async function handleInteraction(i: Interaction, store: BotStore, options
     if (name === 'compare') return await showCompare(ctx, optionsOf(top))
     if (name === 'table') return await makeTable(ctx, optionsOf(top))
     if (name === 'time') return await setTime(ctx, optionsOf(top))
+    if (name === 'show_ach') return await showAch(ctx, optionsOf(top))
     if (name === 'display_time') return await showTime(ctx, optionsOf(top))
     if (name === 'display_all_times') return await showAllTimes(ctx, optionsOf(top))
     if (name === 'delete_time') return await removeTime(ctx, optionsOf(top))

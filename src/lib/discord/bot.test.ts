@@ -406,6 +406,27 @@ describe('/stats', () => {
   })
 })
 
+describe('/show_ach', () => {
+  const rows = Array.from({ length: 60 }, (_, i) => ({ eventId: `e${Math.floor(i / 12)}`, kind: 'lounge' as const, trackId: `t${i % 12}`, position: 1, raceNo: (i % 12) + 1, date: '2026-10-01T10:00:00Z', racers: 12, verified: true }))
+  const embedOf = (r: unknown) => (r as { data: { embeds: { title: string; fields: { value: string }[] }[] } }).data.embeds[0]
+
+  it('por defecto enseña el de mayor nivel que esté más cerca del siguiente, de quien lo pide', async () => {
+    const { store } = memoryStore(undefined, { 'profile-1': rows }, { 'profile-1': 'Peckmat' })
+    const res = await handleInteraction(command('show_ach', []), store, SITE)
+    // 5 eventos limpios (nivel oro, el más alto sin completar) gana a las victorias (plata)
+    expect(embedOf(res).title).toBe('Evento limpio · Peckmat')
+    expect(embedOf(res).fields[0].value).toBe('Oro')
+  })
+
+  it('se elige logro y persona; un logro desconocido avisa', async () => {
+    const { store } = memoryStore({ '111': 'profile-1', '222': 'profile-2' }, { 'profile-2': rows }, { 'profile-1': 'Peckmat', 'profile-2': 'Bob' })
+    const res = await handleInteraction(command('show_ach', [opt('achievement', 'podiums'), { name: 'player', type: 6, value: '222' }]), store, SITE)
+    expect(embedOf(res).title).toBe('Habitual del podio · Bob')
+    const bad = await handleInteraction(command('show_ach', [opt('achievement', 'zzzz')]), store, SITE)
+    expect(bad).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining('zzzz') } })
+  })
+})
+
 describe('/table', () => {
   it('no hace falta estar registrado en la web (999 no tiene perfil)', async () => {
     const { store } = memoryStore()

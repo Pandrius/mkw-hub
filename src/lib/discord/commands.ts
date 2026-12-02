@@ -407,6 +407,15 @@ export const COMMANDS = [
   },
   {
     ...base,
+    name: 'show_ach',
+    ...d('Progress on an achievement or badge (default: the one closest to its next tier)', 'Progreso en un logro o insignia (por defecto, el más cercano a su siguiente nivel)'),
+    options: [
+      { name: 'achievement', ...d('Achievement or badge (default: highest tier and closest to the next)', 'Logro o insignia (por defecto, el de mayor nivel y más cerca del siguiente)'), type: 3, autocomplete: true },
+      playerOption,
+    ],
+  },
+  {
+    ...base,
     name: 'track',
     ...d('Your stats on one track (average, best, latest races)', 'Tus estadísticas en una pista (media, mejor posición, últimas carreras)'),
     options: [trackOption, typeOption, playerOption],
