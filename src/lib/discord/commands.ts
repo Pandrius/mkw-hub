@@ -404,7 +404,7 @@ export const COMMANDS = [
   {
     ...base,
     name: 'compare',
-    ...d('Compare your stats with another player’s: track by track (default) or Lounge tables', 'Compara tus estadísticas con las de otro jugador: pista a pista (por defecto) o mesas del Lounge'),
+    ...d('Compare your stats with another player’s: track by track (default) or Lounge events', 'Compara tus estadísticas con las de otro jugador: pista a pista (por defecto) o eventos del Lounge'),
     options: [
       { name: 'player', ...d('The player to compare yourself with', 'El jugador con el que compararte'), type: 6, required: true },
       {
@@ -413,11 +413,12 @@ export const COMMANDS = [
         type: 3,
         choices: [
           { name: 'Tracks', value: 'tracks', name_localizations: { 'es-ES': 'Pistas', 'es-419': 'Pistas' } },
-          { name: 'Lounge (tables together, or overall)', value: 'lounge', name_localizations: { 'es-ES': 'Lounge (mesas juntos, o en general)', 'es-419': 'Lounge (mesas juntos, o en general)' } },
+          { name: 'Lounge (events you both played, or overall)', value: 'lounge', name_localizations: { 'es-ES': 'Lounge (eventos en los que estáis los dos, o en general)', 'es-419': 'Lounge (eventos en los que estáis los dos, o en general)' } },
         ],
       },
       eventsOption,
       typeOption,
+      { name: 'design', ...d('Card design (default: Official)', 'Diseño de la tarjeta (por defecto, Oficial)'), type: 3, choices: DESIGN_CHOICES },
     ],
   },
 ]

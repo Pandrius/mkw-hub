@@ -3,7 +3,7 @@ import type { TimedResult } from '../form'
 import { handleInteraction, type BotStore } from './bot'
 import { COMMANDS } from './commands'
 import { helpEmbed } from './help'
-import { asFilter, compareEmbed, selectTimeline, sharedTracks, statsEmbed, statsOf, trackEmbed } from './statsView'
+import { asFilter, compareEmbed, selectTimeline, sharedTracks, statsEmbed, statsOf, trackEmbed, trackCompareModel } from './statsView'
 import { EPHEMERAL, InteractionType, type CommandOption, type Interaction } from './types'
 
 const race = (eventId: string, date: string, trackId: string, position: number, kind: TimedResult['kind'] = 'war', raceNo = 1): TimedResult => ({
@@ -59,21 +59,28 @@ describe('embeds de estadísticas', () => {
     expect(e.fields?.[1].value).toContain('3º ×3')
   })
 
-  it('compareEmbed enfrenta a los dos y cuenta las pistas en las que gana cada uno', () => {
+  it('el modelo de /compare enfrenta a los dos y cuenta las pistas en las que gana cada uno', () => {
     expect(sharedTracks(statsOf(A), statsOf(B)).map((s) => s.trackId)).toEqual(['rainbow-road'])
-    const e = compareEmbed({ name: 'Ana', rows: A }, { name: 'Bob', rows: B }, 'en', 'https://x.test', 'all')
+    const m = trackCompareModel({ name: 'Ana', rows: A }, { name: 'Bob', rows: B }, 'en', 'all')
+    expect(m.nameA).toBe('Ana')
+    expect(m.note).toContain('for Ana: 1')
+    expect(m.rows.map((r) => r.label)).toEqual(['Races', 'Avg pos.', 'Pts/race'])
+    // El mensaje lleva la imagen de la tarjeta con los dos perfiles
+    const e = compareEmbed(m, { aId: 'p-a', bId: 'p-b', filter: 'all', events: 5, lang: 'en', siteUrl: 'https://x.test', version: '1' })
     expect(e.title).toBe('Ana vs Bob')
-    expect(e.description).toContain('for Ana: 1')
-    expect(e.fields?.some((f) => f.name.includes('Ana'))).toBe(true)
+    const image = new URL(e.image!.url)
+    expect(image.searchParams.get('kind')).toBe('compare')
+    expect(image.searchParams.get('m')).toBe('tracks')
+    expect(image.searchParams.get('p')).toBe('p-a')
+    expect(image.searchParams.get('o')).toBe('p-b')
+    expect(image.searchParams.get('events')).toBe('5')
   })
 
   it('la diferencia por pista sale siempre con +, sea de quien sea la lista', () => {
-    const swapped = compareEmbed({ name: 'Bob', rows: B }, { name: 'Ana', rows: A }, 'en', 'https://x.test', 'all')
-    for (const e of [compareEmbed({ name: 'Ana', rows: A }, { name: 'Bob', rows: B }, 'en', 'https://x.test', 'all'), swapped]) {
-      const lists = (e.fields ?? []).filter((f) => f.name.includes('does better'))
-      expect(lists.length).toBeGreaterThan(0)
-      for (const l of lists) expect(l.value).toMatch(/ \+\d+\.\d{2}/)
-      expect(JSON.stringify(e.fields)).not.toMatch(/ -\d+\.\d{2}/)
+    for (const m of [trackCompareModel({ name: 'Ana', rows: A }, { name: 'Bob', rows: B }, 'en', 'all'), trackCompareModel({ name: 'Bob', rows: B }, { name: 'Ana', rows: A }, 'en', 'all')]) {
+      const rows = m.lists.flatMap((l) => l.rows)
+      expect(rows.length).toBeGreaterThan(0)
+      for (const r of rows) expect(r.gain).toMatch(/^\+\d+\.\d{2}$/)
     }
   })
 })

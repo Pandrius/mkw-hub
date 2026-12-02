@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { EventDetail, EventPlayer, EventRace } from '../events'
 import type { TimedResult } from '../form'
 import type { LoungeChange } from '../lounge'
+import { loungeCompareModel } from './loungeCompare'
 import { handleInteraction, type ActiveEvent, type BotOptions, type BotStore, type CreateEventArgs, type TeamRef } from './bot'
 import type { LastSummary } from '../loungeLast'
 import type { LoungeSummary } from './loungeView'
@@ -359,7 +360,7 @@ describe('/stats', () => {
     const { store } = memoryStore(undefined, undefined, undefined, { '7': SUMMARY, '9': { ...SUMMARY, name: 'Sin Web' } })
     const res = await handleInteraction(stats(), store, SITE)
     // La temporada 2 no cuenta: solo las 3 mesas de la 3
-    expect(res).toMatchObject({ data: { embeds: [{ title: 'Peckmat · Lounge', description: 'Season 3 · 5030 MMR · 3 tables · 100% wins' }] } })
+    expect(res).toMatchObject({ data: { embeds: [{ title: 'Peckmat · Lounge', description: 'Season 3 · 5030 MMR · 3 events · 100% wins' }] } })
     const image = imageOf(res)
     expect(image.origin + image.pathname).toBe('https://mkw-hub.vercel.app/api/table')
     expect(Object.fromEntries(image.searchParams)).toMatchObject({ kind: 'lounge', l: '7', design: 'official', lang: 'en' })
@@ -370,15 +371,15 @@ describe('/stats', () => {
   it('season=0 son todas las temporadas, y el diseño se elige con design', async () => {
     const { store } = memoryStore(undefined, undefined, undefined, { '7': SUMMARY, '9': { ...SUMMARY, name: 'Sin Web' } })
     const all = await handleInteraction(stats([{ name: 'season', type: 4, value: 0 }, opt('design', 'lava')]), store, SITE)
-    expect(all).toMatchObject({ data: { embeds: [{ description: expect.stringContaining('All seasons · 5040 MMR · 4 tables') }] } })
+    expect(all).toMatchObject({ data: { embeds: [{ description: expect.stringContaining('All seasons · 5040 MMR · 4 events') }] } })
     expect(imageOf(all).searchParams.get('season')).toBe('0')
     expect(imageOf(all).searchParams.get('design')).toBe('lava')
   })
 
-  it('una temporada sin mesas avisa en vez de mandar una imagen vacía', async () => {
+  it('una temporada sin eventos avisa en vez de mandar una imagen vacía', async () => {
     const { store } = memoryStore(undefined, undefined, undefined, { '7': SUMMARY, '9': { ...SUMMARY, name: 'Sin Web' } })
     const none = await handleInteraction(stats([{ name: 'season', type: 4, value: 1 }]), store, SITE)
-    expect(none).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining('no tiene mesas') } })
+    expect(none).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining('no tiene eventos') } })
   })
 
   it('no hace falta estar en MKW Hub: basta con tener el Discord en el Lounge', async () => {
@@ -591,7 +592,7 @@ describe('/compare mode:lounge', () => {
   const compare = (options: CommandOption[]) => command('compare', [opt('mode', 'lounge'), ...options])
   const player = (id: string): CommandOption => ({ name: 'player', type: 6, value: id })
   const withUsers = (i: Interaction): Interaction => ({ ...i, data: { ...i.data, resolved: { users: { '333': { id: '333', username: 'sinweb' } } } } })
-  const field = (res: unknown) => (res as { data: { embeds: { description: string; fields: { value: string }[] }[] } }).data.embeds[0]
+  const field = (res: unknown) => (res as { data: { embeds: { description: string; image: { url: string } }[] } }).data.embeds[0]
 
   // Peckmat (7) y Sin Web (9) comparten 2 mesas (mismo tier/equipos y la misma hora); cada uno tiene además una mesa suya
   const mine = { ...SUMMARY, mmr: 5200, maxMmr: 5300, changes: [change(1, { score: 90, place: 2 }), change(2, { score: 70, place: 5 }), change(5, { score: 100, place: 1, time: '2026-10-20T20:00:00Z', tier: 'A' })] }
@@ -603,33 +604,39 @@ describe('/compare mode:lounge', () => {
     changes: [change(11, { score: 80, place: 4, time: change(1).time }), change(12, { score: 85, place: 3, time: change(2).time }), change(13, { score: 60, place: 9, time: '2026-10-25T20:00:00Z', tier: 'C' })],
   }
 
-  it('por defecto compara solo las mesas que habéis jugado juntos', async () => {
+  it('por defecto compara solo los eventos en los que estáis los dos', async () => {
     const { store } = memoryStore(undefined, undefined, undefined, { '7': mine, '9': theirs })
     const res = await handleInteraction(withUsers(compare([player('333')])), store, SITE)
     const e = field(res)
-    expect(e.description).toContain('juntos: 2')
+    expect(e.description).toContain('Eventos del Lounge en los que estáis los dos: 2')
     // En la primera mesa hizo más puntos Peckmat (90 vs 80) y en la segunda Sin Web (85 vs 70)
-    expect(e.description).toContain('Peckmat hizo más puntos en 1 de 2 mesas; Sin Web, en 1.')
-    const table = e.fields[0].value
-    // Solo cuentan esas 2 mesas: media 80 de Peckmat, 82.5 de Sin Web, y el MMR y el máximo son los generales (el máximo es el mayor de la cuenta o de su historial)
-    expect(table).toMatch(/Mesas\s+2\s+2/)
-    expect(table).toMatch(/Media\s+80\.0\s+82\.5/)
-    expect(table).toMatch(/MMR máx\.\s+5300\s+5130/)
+    expect(e.description).toContain('Peckmat hizo más puntos en 1 de 2 eventos; Sin Web, en 1.')
+    const image = new URL(e.image.url)
+    expect(image.searchParams.get('kind')).toBe('compare')
+    expect(image.searchParams.get('m')).toBe('lounge')
+    expect(image.searchParams.get('l')).toBe('7')
+    expect(image.searchParams.get('o')).toBe('9')
+    // Solo cuentan esos 2 eventos: media 80 de Peckmat y 82.5 de Sin Web; el MMR y el máximo son los generales
+    const m = loungeCompareModel({ name: 'Peckmat', summary: mine }, { name: 'Sin Web', summary: theirs }, 'es')!
+    const row = (label: string) => m.rows.find((r) => r.label === label)!
+    expect(row('Eventos')).toMatchObject({ a: '2', b: '2' })
+    expect(row('Media de puntos')).toMatchObject({ a: '80.0', b: '82.5', better: 'b' })
+    expect(row('MMR máximo')).toMatchObject({ a: '5300', b: '5130', better: 'a' })
   })
 
   it('si no habéis coincidido en ninguna mesa, compara las estadísticas generales', async () => {
     const solo = { ...theirs, changes: [change(13, { score: 60, place: 9, time: '2026-10-25T20:00:00Z', tier: 'C' })] }
     const { store } = memoryStore(undefined, undefined, undefined, { '7': mine, '9': solo })
     const e = field(await handleInteraction(withUsers(compare([player('333')])), store, SITE))
-    expect(e.description).toContain('No habéis jugado mesas juntos')
-    expect(e.fields[0].value).toMatch(/Mesas\s+3\s+1/)
+    expect(e.description).toContain('Sin eventos en común')
+    expect(loungeCompareModel({ name: 'Peckmat', summary: mine }, { name: 'Sin Web', summary: solo }, 'es')!.rows.find((r) => r.label === 'Eventos')).toMatchObject({ a: '3', b: '1' })
   })
 
-  it('events limita a las últimas N mesas', async () => {
+  it('events limita a los últimos N eventos', async () => {
     const { store } = memoryStore(undefined, undefined, undefined, { '7': mine, '9': theirs })
     const e = field(await handleInteraction(withUsers(compare([player('333'), opt('events', 1)])), store, SITE))
-    expect(e.description).toContain('juntos: 1')
-    expect(e.description).toContain('últimas 1 mesas')
+    expect(e.description).toContain('los dos: 1')
+    expect(e.description).toContain('últimos 1 eventos')
   })
 
   it('no hace falta estar en MKW Hub y no se puede comparar contra uno mismo', async () => {
@@ -664,10 +671,10 @@ describe('/last', () => {
   const last = (options: CommandOption[] = []) => command('last', options)
   const imageOf = (res: unknown) => new URL((res as { data: { embeds: { image: { url: string } }[] } }).data.embeds[0].image.url)
 
-  it('por defecto manda las 5 últimas mesas del Lounge como tarjeta', async () => {
+  it('por defecto manda los 5 últimos eventos del Lounge como tarjeta', async () => {
     const { store } = memoryStore(undefined, undefined, undefined, undefined, { '7': SUMMARY_LAST })
     const res = await handleInteraction(last(), store, SITE)
-    expect(res).toMatchObject({ data: { embeds: [{ title: 'Peckmat · Last events', description: 'Showing 5 of 9 Lounge tables' }] } })
+    expect(res).toMatchObject({ data: { embeds: [{ title: 'Peckmat · Last events', description: 'Showing 5 of 9 Lounge events' }] } })
     const image = imageOf(res)
     expect(image.origin + image.pathname).toBe('https://mkw-hub.vercel.app/api/table')
     expect(Object.fromEntries(image.searchParams)).toMatchObject({ kind: 'last', l: '7', count: '5', design: 'official', lang: 'en' })
@@ -676,13 +683,13 @@ describe('/last', () => {
   it('count elige cuántos, sin tope; design elige el diseño', async () => {
     const { store } = memoryStore(undefined, undefined, undefined, undefined, { '7': SUMMARY_LAST })
     const two = await handleInteraction(last([{ name: 'count', type: 4, value: 2 }, opt('design', 'neon')]), store, SITE)
-    expect(two).toMatchObject({ data: { embeds: [{ description: 'Showing 2 of 9 Lounge tables' }] } })
+    expect(two).toMatchObject({ data: { embeds: [{ description: 'Showing 2 of 9 Lounge events' }] } })
     expect(imageOf(two).searchParams.get('count')).toBe('2')
     expect(imageOf(two).searchParams.get('design')).toBe('neon')
     // Sin límite: 100 se pide tal cual (y se enseñan las que haya)
     const many = await handleInteraction(last([{ name: 'count', type: 4, value: 100 }]), store, SITE)
     expect(imageOf(many).searchParams.get('count')).toBe('100')
-    expect(many).toMatchObject({ data: { embeds: [{ description: 'Showing 7 of 9 Lounge tables' }] } })
+    expect(many).toMatchObject({ data: { embeds: [{ description: 'Showing 7 of 9 Lounge events' }] } })
   })
 
   it('sin cuenta en el Lounge avisa en vez de mandar una imagen vacía', async () => {

@@ -1,6 +1,8 @@
+import type { CompareCardData } from '../compareCard.js'
 import { avgPlace, type LoungeChange } from '../lounge.js'
 import type { LoungeSummary } from '../loungeCard.js'
 import { mean, round1 } from '../statMath.js'
+import { DEFAULT_CARD_DESIGN } from './loungeView.js'
 import { msg, type BotLang } from './messages.js'
 import type { Embed } from './types.js'
 
@@ -45,19 +47,23 @@ function lineOf(rows: LoungeChange[]): Line {
   }
 }
 
-const LABELS: Record<BotLang, Record<'mmr' | 'peak' | 'tables' | 'wins' | 'avg' | 'rank' | 'net', string>> = {
-  en: { mmr: 'MMR', peak: 'Peak MMR', tables: 'Tables', wins: 'Win rate', avg: 'Avg score', rank: 'Avg rank', net: 'MMR ±' },
-  es: { mmr: 'MMR', peak: 'MMR máx.', tables: 'Mesas', wins: '% victorias', avg: 'Media', rank: 'Puesto medio', net: 'MMR ±' },
+const LABELS: Record<BotLang, Record<'mmr' | 'peak' | 'events' | 'wins' | 'avg' | 'rank' | 'net' | 'kind', string>> = {
+  en: { mmr: 'MMR', peak: 'Peak MMR', events: 'Events', wins: 'Win rate', avg: 'Avg score', rank: 'Avg rank', net: 'MMR ±', kind: 'Lounge' },
+  es: { mmr: 'MMR', peak: 'MMR máximo', events: 'Eventos', wins: '% de victorias', avg: 'Media de puntos', rank: 'Puesto medio', net: 'MMR ±', kind: 'Lounge' },
 }
 
 const fixed = (n: number | null, digits = 1) => (n === null ? '–' : n.toFixed(digits))
 const signed = (n: number) => `${n > 0 ? '+' : ''}${n}`
+const higher = (x: number | null, y: number | null): 'a' | 'b' | null => (x === null || y === null || x === y ? null : x > y ? 'a' : 'b')
+const lower = (x: number | null, y: number | null): 'a' | 'b' | null => (x === null || y === null || x === y ? null : x < y ? 'a' : 'b')
+
+export type LoungeCompareModel = CompareCardData & { together: boolean }
 
 /**
- * El mensaje de la comparación. `events` limita a las últimas N mesas de cada uno (de las compartidas, si las hay). Devuelve null si
- * ninguno de los dos tiene mesas con ese límite.
+ * Lo que se compara: los eventos en los que han estado los dos o, si no hay ninguno, los de cada uno en general. `events` limita a los
+ * últimos N de cada uno (de los compartidos, si los hay). null si alguno no tiene eventos con ese límite.
  */
-export function loungeCompareEmbed(a: LoungeSide, b: LoungeSide, lang: BotLang, siteUrl: string, events?: number): Embed | null {
+export function loungeCompareModel(a: LoungeSide, b: LoungeSide, lang: BotLang, events?: number): LoungeCompareModel | null {
   const take = <T>(rows: T[]) => (events ? rows.slice(-events) : rows)
   const shared = take(sharedTables(a.summary.changes, b.summary.changes))
   const together = shared.length > 0
@@ -69,33 +75,60 @@ export function loungeCompareEmbed(a: LoungeSide, b: LoungeSide, lang: BotLang, 
   const lb = lineOf(rowsB)
   const peakOf = (s: LoungeSide) => Math.max(s.summary.maxMmr ?? 0, ...s.summary.changes.map((c) => c.newMmr))
   const mmrOf = (s: LoungeSide) => s.summary.mmr ?? s.summary.changes.at(-1)?.newMmr ?? null
-
   const L = LABELS[lang]
-  const width = Math.min(14, Math.max(a.name.length, b.name.length, 6))
-  const cut = (s: string) => s.slice(0, width).padStart(width)
-  const row = (label: string, x: string, y: string) => `${label.padEnd(13)}${cut(x)} ${cut(y)}`
-  const lines = [
-    `${''.padEnd(13)}${cut(a.name)} ${cut(b.name)}`,
-    row(L.mmr, String(mmrOf(a) ?? '–'), String(mmrOf(b) ?? '–')),
-    row(L.peak, String(peakOf(a) || '–'), String(peakOf(b) || '–')),
-    row(L.tables, String(la.tables), String(lb.tables)),
-    row(L.wins, `${la.winRate}%`, `${lb.winRate}%`),
-    row(L.avg, fixed(la.avgScore), fixed(lb.avgScore)),
-    row(L.rank, fixed(la.avgRank), fixed(lb.avgRank)),
-    row(L.net, signed(la.net), signed(lb.net)),
-  ]
 
   const last = events ? msg(lang, 'compareLoungeLast', { n: events }) : ''
-  const scope = together ? msg(lang, 'compareLoungeTogether', { n: shared.length }) : msg(lang, 'compareLoungeGeneral')
-  // Con mesas juntos: en cuántas hizo más puntos cada uno
-  const outscore = (x: 'a' | 'b') => shared.filter((s) => s[x].score !== null && s[x === 'a' ? 'b' : 'a'].score !== null && (s[x].score as number) > (s[x === 'a' ? 'b' : 'a'].score as number)).length
-  const versus = together ? `\n${msg(lang, 'compareLoungeOutscored', { a: a.name, b: b.name, aWins: outscore('a'), bWins: outscore('b'), total: shared.length })}` : ''
+  const scope = (together ? msg(lang, 'compareLoungeTogether', { n: shared.length }) : msg(lang, 'compareLoungeGeneral')) + last
+  // Con eventos compartidos: en cuántos hizo más puntos cada uno
+  const outscore = (x: 'a' | 'b') => {
+    const y = x === 'a' ? 'b' : 'a'
+    return shared.filter((s) => s[x].score !== null && s[y].score !== null && (s[x].score as number) > (s[y].score as number)).length
+  }
+  const note = together ? msg(lang, 'compareLoungeOutscored', { a: a.name, b: b.name, aWins: outscore('a'), bWins: outscore('b'), total: shared.length }) : ''
+  const ma = mmrOf(a)
+  const mb = mmrOf(b)
   return {
-    title: `${a.name} vs ${b.name} · Lounge`,
-    description: `${scope}${last}${versus}`,
-    url: siteUrl,
+    together,
+    nameA: a.name,
+    nameB: b.name,
+    kind: L.kind,
+    scope,
+    overall: msg(lang, 'compareOverall'),
+    rows: [
+      { label: L.mmr, a: String(ma ?? '–'), b: String(mb ?? '–'), better: higher(ma, mb) },
+      { label: L.peak, a: String(peakOf(a) || '–'), b: String(peakOf(b) || '–'), better: higher(peakOf(a), peakOf(b)) },
+      { label: L.events, a: String(la.tables), b: String(lb.tables), better: null },
+      { label: L.wins, a: `${la.winRate}%`, b: `${lb.winRate}%`, better: higher(la.winRate, lb.winRate) },
+      { label: L.avg, a: fixed(la.avgScore), b: fixed(lb.avgScore), better: higher(la.avgScore, lb.avgScore) },
+      { label: L.rank, a: fixed(la.avgRank), b: fixed(lb.avgRank), better: lower(la.avgRank, lb.avgRank) },
+      { label: L.net, a: signed(la.net), b: signed(lb.net), better: higher(la.net, lb.net) },
+    ],
+    note,
+    lists: [],
+  }
+}
+
+export type LoungeCompareEmbedOptions = {
+  aId: number
+  bId: number
+  events: number | undefined
+  design?: string
+  lang: BotLang
+  siteUrl: string
+  /** Cambia con el tiempo para que Discord no enseñe una imagen guardada de antes */
+  version: string
+}
+
+/** El mensaje: una línea de texto por si la imagen no se ve y la tarjeta (la dibuja api/table con kind=compare) */
+export function loungeCompareEmbed(model: LoungeCompareModel, o: LoungeCompareEmbedOptions): Embed {
+  const params = new URLSearchParams({ kind: 'compare', m: 'lounge', l: String(o.aId), o: String(o.bId), design: o.design ?? DEFAULT_CARD_DESIGN, lang: o.lang, v: o.version })
+  if (o.events) params.set('events', String(o.events))
+  return {
+    title: `${model.nameA} vs ${model.nameB} · Lounge`,
+    description: [model.scope, model.note].filter(Boolean).join('\n'),
+    url: o.siteUrl,
     color: COLOR_LOUNGE,
-    fields: [{ name: msg(lang, 'compareOverall'), value: '```\n' + lines.join('\n') + '\n```' }],
-    footer: { text: msg(lang, 'web') },
+    image: { url: `${o.siteUrl}/api/table?${params.toString()}` },
+    footer: { text: msg(o.lang, 'web') },
   }
 }

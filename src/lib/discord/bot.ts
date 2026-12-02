@@ -23,8 +23,8 @@ import {
 } from './parse.js'
 import { helpEmbed } from './help.js'
 import { finishSummaryEmbed, scoreboardEmbed } from './render.js'
-import { loungeCompareEmbed } from './loungeCompare.js'
-import { asFilter, compareEmbed, selectTimeline, trackEmbed } from './statsView.js'
+import { loungeCompareEmbed, loungeCompareModel } from './loungeCompare.js'
+import { asFilter, compareEmbed, selectTimeline, trackCompareModel, trackEmbed } from './statsView.js'
 import { computePlayerAnalytics } from '../playerAnalytics.js'
 import { parseTracksShow } from '../tracksCard.js'
 import { tracksEmbed } from './tracksView.js'
@@ -569,17 +569,23 @@ async function showTrack(ctx: Ctx, opts: Record<string, unknown>): Promise<Inter
   return reply({ embeds: [trackEmbed(subject.name, track.id, rows, ctx.lang, ctx.siteUrl, filter)] })
 }
 
-/** /compare mode:lounge: en las mesas que habéis jugado juntos y, si no hay ninguna, en general; events = solo las últimas N mesas. No hace falta estar en MKW Hub, solo tener cuenta en el Lounge. */
+/** /compare mode:lounge: en los eventos en los que estáis los dos y, si no hay ninguno, en general; events = solo los últimos N. No hace falta estar en MKW Hub, solo tener cuenta en el Lounge. */
 async function showLoungeCompare(ctx: Ctx, opts: Record<string, unknown>): Promise<InteractionResponse> {
   const [me, other] = await Promise.all([loungeSubjectOf(ctx, {}), loungeSubjectOf(ctx, opts)])
   if (me.loungeId === other.loungeId) throw new UserError('compareSelf')
   const [a, b] = await Promise.all([ctx.store.lounge(me.loungeId), ctx.store.lounge(other.loungeId)])
-  const embed =
-    a && b
-      ? loungeCompareEmbed({ name: a.name || me.name, summary: a }, { name: b.name || other.name, summary: b }, ctx.lang, ctx.siteUrl, int(opts.events))
-      : null
+  const model = a && b ? loungeCompareModel({ name: a.name || me.name, summary: a }, { name: b.name || other.name, summary: b }, ctx.lang, int(opts.events)) : null
   // Quien aún no tiene la ficha descargada la tendrá en cuanto alguien pida su /stats o /last
-  if (!embed) throw new UserError('loungeNoTables', { name: !a || a.changes.length === 0 ? me.name : other.name })
+  if (!model) throw new UserError('loungeNoTables', { name: !a || a.changes.length === 0 ? me.name : other.name })
+  const embed = loungeCompareEmbed(model, {
+    aId: me.loungeId,
+    bId: other.loungeId,
+    events: int(opts.events),
+    design: str(opts.design),
+    lang: ctx.lang,
+    siteUrl: ctx.siteUrl,
+    version: String(Math.floor(Date.now() / 60_000)),
+  })
   return reply({ embeds: [embed] })
 }
 
@@ -599,7 +605,10 @@ async function showCompare(ctx: Ctx, opts: Record<string, unknown>): Promise<Int
   const b = selectTimeline(theirs, filter, last)
   if (a.length === 0) throw new UserError('noStats', { name: myName })
   if (b.length === 0) throw new UserError('noStats', { name: other.name })
-  return reply({ embeds: [compareEmbed({ name: myName, rows: a }, { name: other.name, rows: b }, ctx.lang, ctx.siteUrl, filter, last)] })
+  const model = trackCompareModel({ name: myName, rows: a }, { name: other.name, rows: b }, ctx.lang, filter, last)
+  return reply({
+    embeds: [compareEmbed(model, { aId: me, bId: other.profileId, filter, events: last, design: str(opts.design), lang: ctx.lang, siteUrl: ctx.siteUrl, version: String(Math.floor(Date.now() / 60_000)) })],
+  })
 }
 
 // --- Contrarreloj: /time, /display_time, /display_all_times y /delete_time ---------------------------

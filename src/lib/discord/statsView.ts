@@ -1,4 +1,5 @@
 import { getTrack } from '../../data/tracks.js'
+import type { CompareCardData } from '../compareCard.js'
 import type { PlayerResult } from '../events'
 import type { TimedResult } from '../form'
 import { bestAndWorst, computeStats, matchesFilter, MIN_RACES_RELIABLE, type Stats, type StatsFilter, type TrackStats } from '../stats.js'
@@ -109,41 +110,61 @@ export function sharedTracks(a: Stats, b: Stats): SharedTrack[] {
     .sort((x, y) => x.diff - y.diff)
 }
 
-export function compareEmbed(a: CompareSide, b: CompareSide, lang: BotLang, siteUrl: string, filter: StatsFilter, lastEvents?: number): Embed {
+/** Lo que se enseña en la tarjeta de /compare por pistas: las cifras generales y dónde va mejor cada uno (la diferencia siempre con +) */
+export function trackCompareModel(a: CompareSide, b: CompareSide, lang: BotLang, filter: StatsFilter, lastEvents?: number): CompareCardData {
   const sa = statsOf(a.rows)
   const sb = statsOf(b.rows)
-  const width = Math.min(14, Math.max(a.name.length, b.name.length, 6))
-  const cut = (s: string) => s.slice(0, width).padStart(width)
-  const lines = [
-    `${''.padEnd(10)}${cut(a.name)} ${cut(b.name)}`,
-    `${msg(lang, 'cmpRaces').padEnd(10)}${cut(String(sa.races))} ${cut(String(sb.races))}`,
-    `${msg(lang, 'cmpAvgPos').padEnd(10)}${cut(fixed(sa.average))} ${cut(fixed(sb.average))}`,
-    `${msg(lang, 'cmpAvgPts').padEnd(10)}${cut(fixed(sa.avgPoints, 1))} ${cut(fixed(sb.avgPoints, 1))}`,
+  const lower = (x: number | null, y: number | null): 'a' | 'b' | null => (x === null || y === null || x === y ? null : x < y ? 'a' : 'b')
+  const rows: CompareCardData['rows'] = [
+    { label: msg(lang, 'cmpRaces'), a: String(sa.races), b: String(sb.races), better: null },
+    { label: msg(lang, 'cmpAvgPos'), a: fixed(sa.average), b: fixed(sb.average), better: lower(sa.average, sb.average) },
+    { label: msg(lang, 'cmpAvgPts'), a: fixed(sa.avgPoints, 1), b: fixed(sb.avgPoints, 1), better: lower(sb.avgPoints, sa.avgPoints) },
   ]
-  const fields: EmbedField[] = [{ name: msg(lang, 'compareOverall'), value: code(lines) }]
-
   const shared = sharedTracks(sa, sb)
-  if (shared.length === 0) {
-    fields.push({ name: msg(lang, 'compareTracks'), value: msg(lang, 'compareNoShared', { n: MIN_SHARED_RACES }) })
-  } else {
-    // En la lista de cada jugador va primero su media y la diferencia siempre sale con + (lo que le saca al otro), no relativa a uno solo
-    const row = (own: 'a' | 'b') => (s: SharedTrack) => {
-      const other = own === 'a' ? 'b' : 'a'
-      return `${trackLabel(s.trackId).padEnd(6)} ${fixed(s[own].average).padStart(5)} vs ${fixed(s[other].average).padEnd(5)} +${Math.abs(s.diff).toFixed(2)}`
+  // En la lista de cada jugador va primero su media y la diferencia siempre sale con + (lo que le saca al otro)
+  const list = (side: 'a' | 'b', picked: SharedTrack[]): CompareCardData['lists'][number] => {
+    const other = side === 'a' ? 'b' : 'a'
+    return {
+      side,
+      title: msg(lang, 'compareAhead', { name: side === 'a' ? a.name : b.name }),
+      rows: picked.slice(0, COMPARE_ROWS).map((t) => ({ label: trackLabel(t.trackId), own: fixed(t[side].average), other: fixed(t[other].average), gain: `+${Math.abs(t.diff).toFixed(2)}` })),
     }
-    const aBetter = shared.filter((s) => s.diff < 0).slice(0, COMPARE_ROWS)
-    const bBetter = shared.filter((s) => s.diff > 0).reverse().slice(0, COMPARE_ROWS)
-    if (aBetter.length > 0) fields.push({ name: msg(lang, 'compareAhead', { name: a.name }), value: code(aBetter.map(row('a'))) })
-    if (bBetter.length > 0) fields.push({ name: msg(lang, 'compareAhead', { name: b.name }), value: code(bBetter.map(row('b'))) })
   }
-  const aWins = shared.filter((s) => s.diff < 0).length
-  const bWins = shared.filter((s) => s.diff > 0).length
+  const aWins = shared.filter((t) => t.diff < 0)
+  const bWins = shared.filter((t) => t.diff > 0).reverse()
   return {
-    title: `${a.name} vs ${b.name}`,
-    description: `${scopeText(lang, filter, lastEvents)}\n${msg(lang, 'compareScore', { a: a.name, b: b.name, aWins, bWins, total: shared.length })}`,
-    url: siteUrl,
+    nameA: a.name,
+    nameB: b.name,
+    kind: msg(lang, 'compareKindTracks'),
+    scope: scopeText(lang, filter, lastEvents),
+    overall: msg(lang, 'compareOverall'),
+    rows,
+    note: shared.length === 0 ? msg(lang, 'compareNoShared', { n: MIN_SHARED_RACES }) : msg(lang, 'compareScore', { a: a.name, b: b.name, aWins: aWins.length, bWins: bWins.length, total: shared.length }),
+    lists: [list('a', aWins), list('b', bWins)],
+  }
+}
+
+export type CompareEmbedOptions = {
+  aId: string
+  bId: string
+  filter: StatsFilter
+  events: number | undefined
+  design?: string
+  lang: BotLang
+  siteUrl: string
+  version: string
+}
+
+/** El mensaje de /compare por pistas: una línea de texto y la tarjeta (la dibuja api/table con kind=compare) */
+export function compareEmbed(model: CompareCardData, o: CompareEmbedOptions): Embed {
+  const params = new URLSearchParams({ kind: 'compare', m: 'tracks', p: o.aId, o: o.bId, type: o.filter, design: o.design ?? 'official', lang: o.lang, v: o.version })
+  if (o.events) params.set('events', String(o.events))
+  return {
+    title: `${model.nameA} vs ${model.nameB}`,
+    description: [model.scope, model.note].filter(Boolean).join('\n'),
+    url: o.siteUrl,
     color: COLOR_STATS,
-    fields,
-    footer: { text: msg(lang, 'web') },
+    image: { url: `${o.siteUrl}/api/table?${params.toString()}` },
+    footer: { text: msg(o.lang, 'web') },
   }
 }

@@ -8,6 +8,9 @@
  * guardada de antes. Sus imports llevan .js por las funciones de Vercel.
  */
 import { createClient } from '@supabase/supabase-js'
+import { drawCompareCard, type CompareCardData } from './compareCard.js'
+import { loungeCompareModel } from './discord/loungeCompare.js'
+import { asFilter as asStatsFilter, selectTimeline, trackCompareModel } from './discord/statsView.js'
 import { createCanvas, loadImage } from '@napi-rs/canvas'
 import { medalSvg, type MedalKind } from './medalSvg.js'
 import type { Glyph } from './achievements.js'
@@ -52,6 +55,51 @@ async function medalResponse(url: URL): Promise<Response> {
   })
 }
 
+/**
+ * /api/table?kind=compare&m=lounge&l=<id del Lounge>&o=<id del rival>[&events=N][&design=…][&lang=…][&v=…]   comparación de Lounge
+ * /api/table?kind=compare&m=tracks&p=<perfil>&o=<perfil del rival>[&type=all|war|lounge|sq][&events=N][&design=…][&lang=…][&v=…]   comparación de pistas
+ */
+async function compareCardResponse(url: URL): Promise<Response> {
+  const supabaseUrl = process.env.VITE_SUPABASE_URL
+  const secretKey = process.env.SUPABASE_SECRET_KEY
+  if (!supabaseUrl || !secretKey) return new Response('Not configured', { status: 503 })
+  const lang = url.searchParams.get('lang') === 'es' ? 'es' : 'en'
+  const preset = PRESET_IDS.find((id) => id === url.searchParams.get('design')) ?? DEFAULT_DESIGN
+  const design = parseDesign({ preset, colors: {}, photo: null })
+  const events = intParam(url, 'events')
+  const mode = url.searchParams.get('m')
+  const other = url.searchParams.get('o') ?? ''
+  try {
+    const admin = createClient(supabaseUrl, secretKey, { auth: { persistSession: false } })
+    const store = supabaseBotStore(admin)
+    let model: CompareCardData | null = null
+    if (mode === 'lounge') {
+      const a = Number(url.searchParams.get('l'))
+      const b = Number(other)
+      if (!Number.isInteger(a) || !Number.isInteger(b) || a < 1 || b < 1) return new Response('Bad request', { status: 400 })
+      await Promise.all([ensureCachePlayer(admin, a), ensureCachePlayer(admin, b)])
+      const [sa, sb] = await Promise.all([store.lounge(a), store.lounge(b)])
+      model = sa && sb ? loungeCompareModel({ name: sa.name, summary: sa }, { name: sb.name, summary: sb }, lang, events) : null
+    } else if (mode === 'tracks') {
+      const p = url.searchParams.get('p') ?? ''
+      if (!UUID.test(p) || !UUID.test(other)) return new Response('Bad request', { status: 400 })
+      const filter = asStatsFilter(url.searchParams.get('type'))
+      const [ta, tb, na, nb] = await Promise.all([store.timeline(p), store.timeline(other), store.profileName(p), store.profileName(other)])
+      const ra = selectTimeline(ta, filter, events)
+      const rb = selectTimeline(tb, filter, events)
+      model = ra.length && rb.length ? trackCompareModel({ name: na, rows: ra }, { name: nb, rows: rb }, lang, filter, events) : null
+    } else return new Response('Bad request', { status: 400 })
+    if (!model) return new Response('No data', { status: 404 })
+    const data = model
+    const png = await renderCanvasPng(fontReader(url.origin), () => drawCompareCard(data, design))
+    if (!png) return new Response('No data', { status: 404 })
+    return new Response(new Uint8Array(png), { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400' } })
+  } catch (err) {
+    console.error('compare card', err)
+    return new Response('Error', { status: 500 })
+  }
+}
+
 export async function statsCardResponse(url: URL): Promise<Response> {
   const kind = url.searchParams.get('kind')
   if (kind === 'medal') {
@@ -64,6 +112,7 @@ export async function statsCardResponse(url: URL): Promise<Response> {
   }
   const profileId = url.searchParams.get('p') ?? ''
   const loungeId = Number(url.searchParams.get('l'))
+  if (kind === 'compare') return await compareCardResponse(url)
   if (kind !== 'lounge' && kind !== 'last' && kind !== 'tracks') return new Response('Bad request', { status: 400 })
   // Lounge y últimas mesas van por el id del jugador del Lounge (no hace falta tener cuenta en la web); pistas, por el perfil de la web
   if (kind === 'tracks' ? !UUID.test(profileId) : !Number.isInteger(loungeId) || loungeId < 1) return new Response('Bad request', { status: 400 })
