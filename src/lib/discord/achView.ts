@@ -1,7 +1,7 @@
 import { TRACKS } from '../../data/tracks.js'
 import { en } from '../../i18n/en.js'
 import { es } from '../../i18n/es.js'
-import { BIG_EVENT_POINTS, computeAchievements, isMaxed, LEGEND_EVENT_POINTS, REDEMPTION_FROM } from '../achievements.js'
+import { BIG_EVENT_POINTS, computeAchievements, isMaxed, LEGEND_EVENT_POINTS, REDEMPTION_FROM, type Glyph } from '../achievements.js'
 import { computeBadges, EVENT_TIERS, RACE_TIERS, type Progress } from '../badges.js'
 import type { TimedResult } from '../form.js'
 import type { BotLang } from './messages.js'
@@ -13,6 +13,8 @@ export type AchEntry = {
   /** id del logro (podiums, wins…) o de la insignia (races, events, explorer) */
   key: string
   kind: 'ach' | 'badge'
+  /** Dibujo grabado en la medalla */
+  glyph: Glyph
   thresholds: number[]
   single: boolean
   progress: Progress
@@ -21,6 +23,7 @@ export type AchEntry = {
 }
 
 const BADGE_KEYS = ['races', 'events', 'explorer'] as const
+const BADGE_GLYPHS: Record<(typeof BADGE_KEYS)[number], Glyph> = { races: 'bars', events: 'flag', explorer: 'ring' }
 
 /** Todos los logros e insignias de una persona a partir de sus carreras de eventos verificados */
 export function achEntries(verifiedTimeline: TimedResult[]): AchEntry[] {
@@ -28,10 +31,10 @@ export function achEntries(verifiedTimeline: TimedResult[]): AchEntry[] {
   const badges = computeBadges(verifiedTimeline, total)
   const badgeThresholds = { races: RACE_TIERS, events: EVENT_TIERS, explorer: [0.25, 0.5, 0.75, 1].map((f) => Math.ceil(total * f)) }
   const achievements = computeAchievements(verifiedTimeline, total).map(
-    (a): AchEntry => ({ key: a.id, kind: 'ach', thresholds: a.thresholds, single: a.single, progress: { count: a.count, tier: a.tier, next: a.next }, maxed: isMaxed(a) }),
+    (a): AchEntry => ({ key: a.id, kind: 'ach', glyph: a.glyph, thresholds: a.thresholds, single: a.single, progress: { count: a.count, tier: a.tier, next: a.next }, maxed: isMaxed(a) }),
   )
   const badgeEntries = BADGE_KEYS.map(
-    (k): AchEntry => ({ key: k, kind: 'badge', thresholds: badgeThresholds[k], single: false, progress: badges[k], maxed: badges[k].next === null }),
+    (k): AchEntry => ({ key: k, kind: 'badge', glyph: BADGE_GLYPHS[k], thresholds: badgeThresholds[k], single: false, progress: badges[k], maxed: badges[k].next === null }),
   )
   return [...achievements, ...badgeEntries]
 }
@@ -106,6 +109,19 @@ export function achChoices(lang: BotLang, query: string): { name: string; value:
 const BAR = 10
 const bar = (f: number) => '▰'.repeat(Math.round(f * BAR)) + '▱'.repeat(BAR - Math.round(f * BAR))
 
+/** Colores ANSI de Discord (bloques ```ansi) más parecidos al metal de cada nivel: sin nivel, bronce, plata, oro, platino, esmeralda */
+const ANSI = ['30', '31', '37', '33', '36', '32']
+const ESC = String.fromCharCode(27)
+const paint = (tier: number, text: string, bold = true) => `${ESC}[${bold ? 1 : 0};${ANSI[Math.min(tier, 5)]}m${text}${ESC}[0m`
+const ansiBlock = (lines: string[]) => '```ansi\n' + lines.join('\n') + '\n```'
+
+/** Imagen de la medalla (la misma de la web) con su nivel, dibujada por api/table */
+export function medalImageUrl(siteUrl: string, e: Pick<AchEntry, 'key' | 'glyph' | 'progress'>): string {
+  const kind = e.key === 'legendEvent' ? 'ruby' : e.key === 'allAchievements' ? 'legend' : 'metal'
+  const params = new URLSearchParams({ kind: 'medal', g: e.glyph, t: String(Math.min(e.progress.tier, 5)), m: kind })
+  return `${siteUrl}/api/table?${params.toString()}`
+}
+
 export function achEmbed(lang: BotLang, who: string, e: AchEntry, siteUrl: string): Embed {
   const { count, tier, next } = e.progress
   const f = fraction(e)
@@ -120,19 +136,22 @@ export function achEmbed(lang: BotLang, who: string, e: AchEntry, siteUrl: strin
       : `${bar(f)} **${count}** / ${next} (${Math.floor(f * 100)} %)\n${
           es ? `Te faltan **${next - count}** para ${nextLabel}` : `**${next - count}** to go for ${nextLabel}`
         }`
-  // Escalera de niveles: cada uno con lo que pide y si ya está conseguido
-  const ladder = e.thresholds
-    .map((t, i) => `${tier >= i + 1 ? '✅' : '⬜'} ${tierName(lang, e, e.single ? SINGLE_NEXT : i + 1)} · ${t}`)
-    .join('\n')
+  // Escalera de niveles: cada nivel con el color de su metal (gris si aún no se tiene)
+  const ladder = e.thresholds.map((t, i) => {
+    const lvl = e.single ? SINGLE_NEXT : i + 1
+    const got = tier >= i + 1
+    return `${got ? '✔' : '·'} ${paint(got ? lvl : 0, tierName(lang, e, lvl), got)} · ${t}`
+  })
   return {
     title: `${achName(lang, e)} · ${who}`,
     description: achDesc(lang, e),
     url: siteUrl,
     color: TIER_COLORS[Math.min(tier, 5)],
+    thumbnail: { url: medalImageUrl(siteUrl, e) },
     fields: [
-      { name: es ? 'Nivel' : 'Level', value: tierLabel, inline: true },
+      { name: es ? 'Nivel' : 'Level', value: ansiBlock([paint(tier, tierLabel)]), inline: true },
       { name: es ? 'Progreso' : 'Progress', value: progress },
-      { name: es ? 'Niveles' : 'Tiers', value: ladder },
+      { name: es ? 'Niveles' : 'Tiers', value: ansiBlock(ladder) },
     ],
     footer: { text: es ? 'Solo cuentan los eventos verificados' : 'Only verified events count' },
   }

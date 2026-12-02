@@ -8,6 +8,10 @@
  * guardada de antes. Sus imports llevan .js por las funciones de Vercel.
  */
 import { createClient } from '@supabase/supabase-js'
+import { createCanvas, loadImage } from '@napi-rs/canvas'
+import { medalSvg, type MedalKind } from './medalSvg.js'
+import type { Glyph } from './achievements.js'
+import type { Tier } from './badges.js'
 import { ensureCachePlayer } from './loungeSync.js'
 import { lastCardLabels, loungeCardLabels } from './discord/loungeView.js'
 import { tracksCardLabels } from './discord/tracksView.js'
@@ -29,8 +33,35 @@ const intParam = (url: URL, name: string): number | undefined => {
   return raw !== null && /^\d{1,5}$/.test(raw) ? Number(raw) : undefined
 }
 
+const GLYPHS: Glyph[] = ['crown', 'podium', 'flag', 'chevrons', 'bars', 'ring', 'bolt', 'star', 'trophy']
+
+/** /api/table?kind=medal&g=<dibujo>&t=<nivel 0-5>&m=metal|ruby|legend: la medalla de un logro como PNG (no toca la base de datos) */
+async function medalResponse(url: URL): Promise<Response> {
+  const glyph = GLYPHS.find((g) => g === url.searchParams.get('g'))
+  const tier = Number(url.searchParams.get('t'))
+  const m = url.searchParams.get('m')
+  const kind: MedalKind = m === 'ruby' || m === 'legend' ? m : 'metal'
+  if (!glyph || !Number.isInteger(tier) || tier < 0 || tier > 5) return new Response('Bad request', { status: 400 })
+  const img = await loadImage(Buffer.from(medalSvg(glyph, tier as Tier, kind)))
+  const w = 256
+  const h = Math.round((w * 62) / 56)
+  const canvas = createCanvas(w, h)
+  canvas.getContext('2d').drawImage(img, 0, 0, w, h)
+  return new Response(new Uint8Array(canvas.toBuffer('image/png')), {
+    headers: { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400, s-maxage=86400, immutable' },
+  })
+}
+
 export async function statsCardResponse(url: URL): Promise<Response> {
   const kind = url.searchParams.get('kind')
+  if (kind === 'medal') {
+    try {
+      return await medalResponse(url)
+    } catch (err) {
+      console.error('medal', err)
+      return new Response('Error', { status: 500 })
+    }
+  }
   const profileId = url.searchParams.get('p') ?? ''
   const loungeId = Number(url.searchParams.get('l'))
   if (kind !== 'lounge' && kind !== 'last' && kind !== 'tracks') return new Response('Bad request', { status: 400 })

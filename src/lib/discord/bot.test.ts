@@ -415,7 +415,7 @@ describe('/show_ach', () => {
     const res = await handleInteraction(command('show_ach', []), store, SITE)
     // 5 eventos limpios (nivel oro, el más alto sin completar) gana a las victorias (plata)
     expect(embedOf(res).title).toBe('Evento limpio · Peckmat')
-    expect(embedOf(res).fields[0].value).toBe('Oro')
+    expect(embedOf(res).fields[0].value).toContain('Oro')
   })
 
   it('se elige logro y persona; un logro desconocido avisa', async () => {
