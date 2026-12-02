@@ -3,6 +3,7 @@ import type { EventDetail, EventPlayer, EventRace, GameEvent } from '../events'
 import { sanitizeEventDetail } from '../eventSanitize.js'
 import type { LoungeChange } from '../lounge.js'
 import { buildLastEvents } from '../loungeLast.js'
+import { loungePlayerForDiscord } from '../loungeSync.js'
 import { rankTeams } from '../teamRank.js'
 import { fetchTimeline } from '../timelineQuery.js'
 import type { BotStore, TeamRef } from './bot.js'
@@ -159,25 +160,25 @@ export function supabaseBotStore(db: SupabaseClient): BotStore {
       return row ? toTeamRef(row) : null
     },
 
-    // Mesas oficiales del Lounge (lo que la web guarda en lounge_changes a partir de su API): no hace falta haberlas apuntado en la web
-    async lastLoungeEvents(profileId, count) {
-      const [chRes, accRes, profRes] = await Promise.all([
-        db.from('lounge_changes').select('*').eq('profile_id', profileId).eq('reason', 'Table').order('time', { ascending: false }).limit(5000),
-        db.from('lounge_players').select('mmr').eq('profile_id', profileId).maybeSingle(),
-        db.from('profiles').select('username').eq('id', profileId).maybeSingle(),
+    // Mesas oficiales del Lounge (caché pública del bot): no hace falta haber entrado en la web ni apuntarlas
+    loungePlayer: (discordId) => loungePlayerForDiscord(db, discordId),
+
+    async lastLoungeEvents(loungeId, count) {
+      const [chRes, accRes] = await Promise.all([
+        db.from('lounge_cache_changes').select('*').eq('lounge_id', loungeId).eq('reason', 'Table').order('time', { ascending: false }).limit(5000),
+        db.from('lounge_cache_players').select('name, mmr').eq('lounge_id', loungeId).maybeSingle(),
       ])
       const changes = (check(chRes) as LoungeChangeRow[]).map(toLoungeChange)
-      const acc = check(accRes) as { mmr: number | null } | null
-      const prof = check(profRes) as { username: string } | null
+      const acc = check(accRes) as { name: string; mmr: number | null } | null
       const { events, total } = buildLastEvents(changes, count)
-      return { name: prof?.username ?? profileId, mmr: acc?.mmr ?? null, total, events }
+      return { name: acc?.name ?? String(loungeId), mmr: acc?.mmr ?? null, total, events }
     },
 
-    // Mismas tablas que getLoungeData() de src/lib/loungeApi.ts (que usa el cliente del navegador)
-    async lounge(profileId) {
+    // Caché pública del Lounge (misma forma que lo que enseña la web en getLoungeData() de src/lib/loungeApi.ts)
+    async lounge(loungeId) {
       const [acc, ch] = await Promise.all([
-        db.from('lounge_players').select('name, season, mmr, max_mmr, overall_rank, total_players, rank_name').eq('profile_id', profileId).maybeSingle(),
-        db.from('lounge_changes').select('*').eq('profile_id', profileId).order('time').limit(5000),
+        db.from('lounge_cache_players').select('name, season, mmr, max_mmr, overall_rank, total_players, rank_name').eq('lounge_id', loungeId).maybeSingle(),
+        db.from('lounge_cache_changes').select('*').eq('lounge_id', loungeId).order('time').limit(5000),
       ])
       const a = check(acc) as LoungeAccountRow | null
       if (!a) return null

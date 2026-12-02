@@ -95,10 +95,12 @@ export interface BotStore {
   /** Equipos de la web cuyo nombre o tag contiene el texto (para autocompletar y resolver /table) */
   searchTeams(query: string): Promise<TeamRef[]>
   teamById(id: number): Promise<TeamRef | null>
-  /** Últimos eventos de Lounge verificados de un perfil (los más recientes primero) */
-  lastLoungeEvents(profileId: string, count: number): Promise<LastSummary>
-  /** Cuenta del Lounge enlazada y su historial de MMR; null si no tiene el Lounge enlazado */
-  lounge(profileId: string): Promise<LoungeSummary | null>
+  /** Cuenta del Lounge de un Discord (esté o no en MKW Hub); null si no tiene cuenta en el Lounge */
+  loungePlayer(discordUserId: string): Promise<{ loungeId: number; name: string } | null>
+  /** Últimas mesas del Lounge de un jugador del Lounge (las más recientes primero), de la última actualización guardada */
+  lastLoungeEvents(loungeId: number, count: number): Promise<LastSummary>
+  /** Cuenta del Lounge y su historial de MMR, de la última actualización guardada; null si aún no hay datos */
+  lounge(loungeId: number): Promise<LoungeSummary | null>
   /** Todas las carreras de eventos finalizados de un perfil (para estadísticas) */
   timeline(profileId: string): Promise<TimedResult[]>
   /** Nombre de usuario del perfil en MKW Hub */
@@ -457,14 +459,25 @@ async function subjectOf(ctx: Ctx, opts: Record<string, unknown>): Promise<{ pro
   return { profileId, name: await ctx.store.profileName(profileId).catch(() => ctx.i.member?.user.username ?? ctx.i.user?.username ?? '') }
 }
 
+/** Jugador del Lounge de quien escribe o de la persona elegida en `player`: NO hace falta estar en MKW Hub, solo tener cuenta en el Lounge */
+async function loungeSubjectOf(ctx: Ctx, opts: Record<string, unknown>): Promise<{ loungeId: number; name: string }> {
+  const picked = str(opts.player)
+  const id = picked ?? discordUserId(ctx.i)
+  const user = picked ? ctx.i.data?.resolved?.users?.[picked] : (ctx.i.member?.user ?? ctx.i.user)
+  const display = user?.global_name || user?.username || (id ? `<@${id}>` : '?')
+  const found = id ? await ctx.store.loungePlayer(id) : null
+  if (!found) throw new UserError('noLounge', { name: display })
+  return found
+}
+
 async function showStats(ctx: Ctx, opts: Record<string, unknown>): Promise<InteractionResponse> {
-  const subject = await subjectOf(ctx, opts)
   // Por defecto, las estadísticas del Lounge (MMR, media, P.avg…); con mode=tracks, las de las pistas
   if (opts.mode !== 'tracks') {
-    const lounge = await ctx.store.lounge(subject.profileId)
-    if (!lounge) throw new UserError('noLounge', { name: subject.name })
+    const subject = await loungeSubjectOf(ctx, opts)
+    // Recién creada la ficha aún no hay datos: la primera tarjeta los descarga al dibujarse
+    const lounge = (await ctx.store.lounge(subject.loungeId)) ?? { name: subject.name, season: 0, mmr: null, maxMmr: null, overallRank: null, totalPlayers: null, rankName: null, changes: [] }
     const embed = loungeEmbed(lounge, {
-      profileId: subject.profileId,
+      loungeId: subject.loungeId,
       season: int(opts.season),
       design: str(opts.design),
       // La tarjeta del Lounge va siempre en inglés (el idioma de la comunidad del Lounge), aunque el Discord de quien escribe esté en español
@@ -475,6 +488,7 @@ async function showStats(ctx: Ctx, opts: Record<string, unknown>): Promise<Inter
     if (!embed) throw new UserError('loungeNoTables', { name: lounge.name })
     return reply({ embeds: [embed] })
   }
+  const subject = await subjectOf(ctx, opts)
   // Pistas: tarjeta con las mismas cifras que la web y las mejores / peores pistas (cuántas y cuáles, a elegir)
   const show = parseTracksShow(str(opts.show))
   if (!show) throw new UserError('badShow')
@@ -516,13 +530,15 @@ async function register(ctx: Ctx): Promise<InteractionResponse> {
 
 /** /last: las últimas mesas del Lounge (de su API, no hace falta haberlas apuntado en la web), como tarjeta. Lo de wars y eventos sin verificar llegará con otros parámetros. */
 async function showLast(ctx: Ctx, opts: Record<string, unknown>): Promise<InteractionResponse> {
-  const subject = await subjectOf(ctx, opts)
+  const subject = await loungeSubjectOf(ctx, opts)
   // Sin tope: se enseñan tantas como pida (y como tenga)
   const count = Math.max(1, int(opts.count) ?? DEFAULT_LAST)
-  const summary = await ctx.store.lastLoungeEvents(subject.profileId, count)
-  if (summary.events.length === 0) throw new UserError('noLastEvents', { name: summary.name || subject.name })
+  const summary = await ctx.store.lastLoungeEvents(subject.loungeId, count)
+  // Ficha recién creada (aún sin datos): la tarjeta los descarga al dibujarse
+  const fresh = summary.events.length === 0 && summary.total === 0
+  if (summary.events.length === 0 && !fresh) throw new UserError('noLastEvents', { name: summary.name || subject.name })
   return reply({
-    embeds: [lastEmbed(summary, { profileId: subject.profileId, count, design: str(opts.design), lang: 'en', siteUrl: ctx.siteUrl, version: String(Math.floor(Date.now() / 60_000)) })],
+    embeds: [lastEmbed({ ...summary, name: summary.name || subject.name }, { loungeId: subject.loungeId, count, design: str(opts.design), lang: 'en', siteUrl: ctx.siteUrl, version: String(Math.floor(Date.now() / 60_000)) })],
   })
 }
 

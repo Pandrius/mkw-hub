@@ -180,7 +180,7 @@ describe('comandos de estadísticas', () => {
     expect(none).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining('no races') } })
     const noTrack = await handleInteraction(call('track', [opt('track', 'CC')]), store(), SITE)
     expect(noTrack).toMatchObject({ data: { content: expect.stringContaining('no races on CC') } })
-    const unlinked = await handleInteraction(call('stats', [], '999'), store(), SITE)
+    const unlinked = await handleInteraction(call('stats', [opt('mode', 'tracks')], '999'), store(), SITE)
     expect(unlinked).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining("can't find your MKW Hub account") } })
   })
 })

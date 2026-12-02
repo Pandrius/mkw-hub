@@ -40,9 +40,11 @@ function memoryStore(
     teamsByTag: async (tag) => (tag.toLowerCase() === 'abc' ? [{ id: 20, name: 'Alphabet', tag: 'ABC' }] : []),
     searchTeams: async (q) => TEAMS.filter((t) => `${t.name} ${t.tag}`.toLowerCase().includes(q.toLowerCase())),
     teamById: async (id) => TEAMS.find((t) => t.id === id) ?? null,
-    lounge: async (profileId) => lounges[profileId] ?? null,
-    lastLoungeEvents: async (profileId, count) => {
-      const s = lasts[profileId] ?? { name: profileId, mmr: null, total: 0, events: [] }
+    // 111 (con perfil) y 333 (sin perfil en MKW Hub) tienen cuenta en el Lounge; 999 no
+    loungePlayer: async (id) => ({ '111': { loungeId: 7, name: 'Peckmat' }, '333': { loungeId: 9, name: 'Sin Web' } })[id] ?? null,
+    lounge: async (loungeId) => lounges[String(loungeId)] ?? null,
+    lastLoungeEvents: async (loungeId, count) => {
+      const s = lasts[String(loungeId)] ?? { name: String(loungeId), mmr: null, total: 0, events: [] }
       return { ...s, events: s.events.slice(0, count) }
     },
     async deleteRace(actor, id, raceNo) {
@@ -347,19 +349,19 @@ describe('/stats', () => {
   const imageOf = (res: unknown) => new URL((res as { data: { embeds: { image: { url: string } }[] } }).data.embeds[0].image.url)
 
   it('por defecto manda la tarjeta del Lounge como imagen, con una línea de texto', async () => {
-    const { store } = memoryStore(undefined, undefined, undefined, { 'profile-1': SUMMARY })
+    const { store } = memoryStore(undefined, undefined, undefined, { '7': SUMMARY, '9': { ...SUMMARY, name: 'Sin Web' } })
     const res = await handleInteraction(stats(), store, SITE)
     // La temporada 2 no cuenta: solo las 3 mesas de la 3
     expect(res).toMatchObject({ data: { embeds: [{ title: 'Peckmat · Lounge', description: 'Season 3 · 5030 MMR · 3 tables · 100% wins' }] } })
     const image = imageOf(res)
     expect(image.origin + image.pathname).toBe('https://mkw-hub.vercel.app/api/table')
-    expect(Object.fromEntries(image.searchParams)).toMatchObject({ kind: 'lounge', p: 'profile-1', design: 'official', lang: 'en' })
+    expect(Object.fromEntries(image.searchParams)).toMatchObject({ kind: 'lounge', l: '7', design: 'official', lang: 'en' })
     expect(image.searchParams.get('v')).toMatch(/^\d+$/)
     expect(image.searchParams.has('season')).toBe(false)
   })
 
   it('season=0 son todas las temporadas, y el diseño se elige con design', async () => {
-    const { store } = memoryStore(undefined, undefined, undefined, { 'profile-1': SUMMARY })
+    const { store } = memoryStore(undefined, undefined, undefined, { '7': SUMMARY, '9': { ...SUMMARY, name: 'Sin Web' } })
     const all = await handleInteraction(stats([{ name: 'season', type: 4, value: 0 }, opt('design', 'lava')]), store, SITE)
     expect(all).toMatchObject({ data: { embeds: [{ description: expect.stringContaining('All seasons · 5040 MMR · 4 tables') }] } })
     expect(imageOf(all).searchParams.get('season')).toBe('0')
@@ -367,15 +369,31 @@ describe('/stats', () => {
   })
 
   it('una temporada sin mesas avisa en vez de mandar una imagen vacía', async () => {
-    const { store } = memoryStore(undefined, undefined, undefined, { 'profile-1': SUMMARY })
+    const { store } = memoryStore(undefined, undefined, undefined, { '7': SUMMARY, '9': { ...SUMMARY, name: 'Sin Web' } })
     const none = await handleInteraction(stats([{ name: 'season', type: 4, value: 1 }]), store, SITE)
     expect(none).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining('no tiene mesas') } })
   })
 
-  it('sin Lounge enlazado avisa, y mode=tracks usa las pistas', async () => {
+  it('no hace falta estar en MKW Hub: basta con tener el Discord en el Lounge', async () => {
+    const { store } = memoryStore(undefined, undefined, undefined, { '9': { ...SUMMARY, name: 'Sin Web' } })
+    const res = await handleInteraction(command('stats', [], '333'), store, SITE)
+    expect(res).toMatchObject({ data: { embeds: [{ title: 'Sin Web · Lounge' }] } })
+    expect(imageOf(res).searchParams.get('l')).toBe('9')
+    // y se puede mirar a otra persona con la opción player
+    const other = await handleInteraction(stats([{ name: 'player', type: 6, value: '333' }]), store, SITE)
+    expect(imageOf(other).searchParams.get('l')).toBe('9')
+  })
+
+  it('una ficha recién creada (sin datos aún) manda la tarjeta: la imagen descarga los datos', async () => {
     const { store } = memoryStore()
-    const none = await handleInteraction(stats(), store, SITE)
-    expect(none).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining('Lounge enlazado') } })
+    const res = await handleInteraction(stats(), store, SITE)
+    expect(res).toMatchObject({ data: { embeds: [{ title: 'Peckmat · Lounge', image: { url: expect.stringContaining('l=7') } }] } })
+  })
+
+  it('sin cuenta en el Lounge avisa, y mode=tracks usa las pistas', async () => {
+    const { store } = memoryStore()
+    const none = await handleInteraction(command('stats', [], '999'), store, SITE)
+    expect(none).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining('no tiene cuenta en el Lounge') } })
     const tracks = await handleInteraction(stats([opt('mode', 'tracks')]), store, SITE)
     expect(tracks).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining('no tiene carreras') } })
   })
@@ -536,16 +554,16 @@ describe('/last', () => {
   const imageOf = (res: unknown) => new URL((res as { data: { embeds: { image: { url: string } }[] } }).data.embeds[0].image.url)
 
   it('por defecto manda las 5 últimas mesas del Lounge como tarjeta', async () => {
-    const { store } = memoryStore(undefined, undefined, undefined, undefined, { 'profile-1': SUMMARY_LAST })
+    const { store } = memoryStore(undefined, undefined, undefined, undefined, { '7': SUMMARY_LAST })
     const res = await handleInteraction(last(), store, SITE)
     expect(res).toMatchObject({ data: { embeds: [{ title: 'Peckmat · Last events', description: 'Showing 5 of 9 Lounge tables' }] } })
     const image = imageOf(res)
     expect(image.origin + image.pathname).toBe('https://mkw-hub.vercel.app/api/table')
-    expect(Object.fromEntries(image.searchParams)).toMatchObject({ kind: 'last', p: 'profile-1', count: '5', design: 'official', lang: 'en' })
+    expect(Object.fromEntries(image.searchParams)).toMatchObject({ kind: 'last', l: '7', count: '5', design: 'official', lang: 'en' })
   })
 
   it('count elige cuántos, sin tope; design elige el diseño', async () => {
-    const { store } = memoryStore(undefined, undefined, undefined, undefined, { 'profile-1': SUMMARY_LAST })
+    const { store } = memoryStore(undefined, undefined, undefined, undefined, { '7': SUMMARY_LAST })
     const two = await handleInteraction(last([{ name: 'count', type: 4, value: 2 }, opt('design', 'neon')]), store, SITE)
     expect(two).toMatchObject({ data: { embeds: [{ description: 'Showing 2 of 9 Lounge tables' }] } })
     expect(imageOf(two).searchParams.get('count')).toBe('2')
@@ -556,10 +574,10 @@ describe('/last', () => {
     expect(many).toMatchObject({ data: { embeds: [{ description: 'Showing 7 of 9 Lounge tables' }] } })
   })
 
-  it('sin mesas del Lounge avisa en vez de mandar una imagen vacía', async () => {
+  it('sin cuenta en el Lounge avisa en vez de mandar una imagen vacía', async () => {
     const { store } = memoryStore()
-    const none = await handleInteraction(last(), store, SITE)
-    expect(none).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining('todavía no tiene mesas del Lounge') } })
+    const none = await handleInteraction(command('last', [], '999'), store, SITE)
+    expect(none).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining('no tiene cuenta en el Lounge') } })
   })
 })
 

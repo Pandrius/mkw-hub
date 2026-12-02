@@ -40,10 +40,11 @@ export async function GET(request: Request): Promise<Response> {
     return new Response('Unauthorized', { status: 401 })
   }
 
-  // Trabajo ligero y frecuente: refresca el Lounge de los jugadores enlazados (lo lanza pg_cron cada 20 min)
-  if (new URL(request.url).searchParams.get('job') === 'lounge') {
+  // Trabajo ligero y frecuente: refresca el Lounge de los jugadores enlazados (lo lanza pg_cron cada minuto; con full=1, la descarga completa de todos cada 6 h)
+  const params = new URL(request.url).searchParams
+  if (params.get('job') === 'lounge') {
     try {
-      return Response.json({ ok: true, ...(await syncStaleLounge(supabase)) })
+      return Response.json({ ok: true, ...(await syncStaleLounge(supabase, { full: params.get('full') === '1' })) })
     } catch (err) {
       console.error('lounge job', err)
       return Response.json({ ok: false }, { status: 500 })

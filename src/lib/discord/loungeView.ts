@@ -38,7 +38,7 @@ export function loungeCardLabels(lang: BotLang, season: number | null): LoungeCa
 }
 
 export type LoungeEmbedOptions = {
-  profileId: string
+  loungeId: number
   /** Temporada pedida (sin indicar = la actual; 0 = todas) */
   season: number | undefined
   design?: string
@@ -51,14 +51,15 @@ export type LoungeEmbedOptions = {
 /** El mensaje con la tarjeta; null si el periodo no tiene ninguna mesa */
 export function loungeEmbed(summary: LoungeSummary, o: LoungeEmbedOptions): Embed | null {
   const { season, stats } = loungeStatsFor(summary, o.season)
-  if (!stats) return null
-  const params = new URLSearchParams({ kind: 'lounge', p: o.profileId, design: o.design ?? DEFAULT_CARD_DESIGN, lang: o.lang, v: o.version })
+  // Ficha recién creada (sin datos aún): la imagen los descarga al dibujarse
+  if (!stats && summary.changes.length > 0) return null
+  const params = new URLSearchParams({ kind: 'lounge', l: String(o.loungeId), design: o.design ?? DEFAULT_CARD_DESIGN, lang: o.lang, v: o.version })
   if (o.season !== undefined) params.set('season', String(o.season))
   const scope = season === null ? msg(o.lang, 'loungeAllSeasons') : msg(o.lang, 'loungeSeason', { season })
   return {
     title: msg(o.lang, 'loungeTitle', { name: summary.name }),
     // Una línea de texto por si la imagen no se puede ver
-    description: `${scope} · ${msg(o.lang, 'loungeSummaryLine', { mmr: stats.mmr, tables: stats.tables, winRate: stats.winRate })}`,
+    description: stats ? `${scope} · ${msg(o.lang, 'loungeSummaryLine', { mmr: stats.mmr, tables: stats.tables, winRate: stats.winRate })}` : scope,
     url: o.siteUrl,
     color: COLOR_LOUNGE,
     image: { url: `${o.siteUrl}/api/table?${params.toString()}` },
@@ -88,7 +89,7 @@ export function lastCardLabels(lang: BotLang, summary: Pick<LastSummary, 'events
 }
 
 export type LastEmbedOptions = {
-  profileId: string
+  loungeId: number
   count: number
   design?: string
   lang: BotLang
@@ -98,7 +99,7 @@ export type LastEmbedOptions = {
 
 /** El mensaje con la tarjeta de las últimas mesas del Lounge */
 export function lastEmbed(summary: LastSummary, o: LastEmbedOptions): Embed {
-  const params = new URLSearchParams({ kind: 'last', p: o.profileId, count: String(o.count), design: o.design ?? DEFAULT_CARD_DESIGN, lang: o.lang, v: o.version })
+  const params = new URLSearchParams({ kind: 'last', l: String(o.loungeId), count: String(o.count), design: o.design ?? DEFAULT_CARD_DESIGN, lang: o.lang, v: o.version })
   return {
     title: `${summary.name} · ${msg(o.lang, 'cardLast')}`,
     description: msg(o.lang, 'lastDescription', { n: summary.events.length, total: summary.total }),

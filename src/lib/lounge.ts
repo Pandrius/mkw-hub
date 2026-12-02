@@ -437,7 +437,7 @@ export function computeLoungeStats(changes: LoungeChange[], tzOffsetMin = 0): Lo
   const lastScored = last.filter((t) => t.score !== null)
   const bestScore = scored.reduce<LoungeChange | null>((a, c) => (!a || (c.score as number) > (a.score as number) ? c : a), null)
   const worstScore = scored.reduce<LoungeChange | null>((a, c) => (!a || (c.score as number) < (a.score as number) ? c : a), null)
-  const placed = tables.filter((t) => typeof t.place === 'number')
+  const placed = tables.filter((t) => typeof t.place === 'number' && t.place > 0)
 
   const weeks = [...byKey(tables, (t) => weekStart(t.time))].sort(([a], [b]) => a.localeCompare(b)).slice(-12)
   const local = (iso: string) => new Date(Date.parse(iso) + tzOffsetMin * MIN)

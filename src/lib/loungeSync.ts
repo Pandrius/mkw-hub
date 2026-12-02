@@ -34,8 +34,8 @@ const WAR_LOOKBACK_MS = 8 * 24 * 3_600_000
 type Json = Record<string, unknown>
 
 /** GET a la API del Lounge. null si no existe (404) o la temporada no es válida (400); lanza en otros fallos */
-async function loungeGet<T = Json>(path: string): Promise<T | null> {
-  const res = await fetch(LOUNGE_API + path, { headers: HEADERS, signal: AbortSignal.timeout(TIMEOUT_MS) })
+async function loungeGet<T = Json>(path: string, timeoutMs = TIMEOUT_MS): Promise<T | null> {
+  const res = await fetch(LOUNGE_API + path, { headers: HEADERS, signal: AbortSignal.timeout(timeoutMs) })
   if (res.status === 404 || res.status === 400) return null
   if (!res.ok) throw new Error(`Lounge respondió ${res.status}`)
   return (await res.json()) as T
@@ -64,10 +64,22 @@ export type LoungeSyncResult =
   | { ok: true; linked: false; verified: { lounge: number; wars: number } }
   | { ok: true; linked: true; name: string; changes: number; verified: { lounge: number; wars: number } }
 
+/** Dónde se guardan los datos del Lounge de un jugador: las tablas de la web (por perfil) o la caché pública del bot (por id del Lounge) */
+type LoungeTarget = { players: string; changes: string; keyCol: 'profile_id' | 'lounge_id'; key: string | number; extra: Record<string, unknown> }
+const webTarget = (profileId: string): LoungeTarget => ({ players: 'lounge_players', changes: 'lounge_changes', keyCol: 'profile_id', key: profileId, extra: {} })
+const cacheTarget = (loungeId: number, discordId: string | null): LoungeTarget => ({
+  players: 'lounge_cache_players',
+  changes: 'lounge_cache_changes',
+  keyCol: 'lounge_id',
+  key: loungeId,
+  extra: discordId ? { discord_id: discordId } : {},
+})
+
 /** Cuenta del Lounge ligada a un Discord ID (null si ese Discord no está registrado) */
-async function findPlayer(discordId: string): Promise<{ playerId: number; name: string } | null> {
+async function findPlayer(discordId: string, timeoutMs?: number): Promise<{ playerId: number; name: string } | null> {
   const p = await loungeGet<{ playerId?: number; id?: number; name: string }>(
     `player?discordId=${encodeURIComponent(discordId)}&game=${LOUNGE_GAME}`,
+    timeoutMs,
   )
   const id = p?.playerId ?? p?.id
   return p && id ? { playerId: id, name: p.name } : null
@@ -101,7 +113,7 @@ async function countryPosition(country: string, season: number, overallRank: num
 }
 
 /** Descarga la cuenta y el historial de MMR de todas las temporadas, y los guarda */
-async function syncAccount(admin: SupabaseClient, profileId: string, found: { playerId: number; name: string }): Promise<LoungeChange[]> {
+async function syncAccount(admin: SupabaseClient, target: LoungeTarget, found: { playerId: number; name: string }): Promise<LoungeChange[]> {
   const seasons: PlayerDetails[] = []
   for (let season = 1; season <= MAX_SEASON; season++) {
     const d = await loungeGet<PlayerDetails>(`player/details?name=${encodeURIComponent(found.name)}&game=${LOUNGE_GAME}&season=${season}`)
@@ -122,17 +134,18 @@ async function syncAccount(admin: SupabaseClient, profileId: string, found: { pl
   )
 
   // El MMR de los compañeros se averigua aparte y tarda: lo que ya estaba guardado se conserva al volver a guardar el historial
-  const { data: stored } = await admin.from('lounge_changes').select('change_id, reason, partner_mmrs, partner_names, player_place').eq('profile_id', profileId).limit(5000)
+  const { data: stored } = await admin.from(target.changes).select('change_id, reason, partner_mmrs, partner_names, player_place').eq(target.keyCol, target.key).limit(5000)
   const known = new Map((stored ?? []).map((r) => [`${r.reason}|${r.change_id}`, r as { partner_mmrs: (number | null)[]; partner_names: (string | null)[]; player_place: number | null }]))
   for (const c of changes) {
     const k = known.get(`${c.reason}|${c.changeId}`)
     if (k && k.partner_mmrs.length === c.partnerIds.length) c.partnerMmrs = k.partner_mmrs
     if (k && k.partner_names.length === c.partnerIds.length) c.partnerNames = k.partner_names
-    if (k?.player_place) c.place = k.player_place
+    if (k && k.player_place !== null && k.player_place !== undefined) c.place = k.player_place
   }
 
-  const { error } = await admin.from('lounge_players').upsert({
-    profile_id: profileId,
+  const { error } = await admin.from(target.players).upsert({
+    [target.keyCol]: target.key,
+    ...target.extra,
     lounge_id: current.playerId,
     mkc_id: current.mkcId ?? null,
     name: current.name,
@@ -168,7 +181,7 @@ async function syncAccount(admin: SupabaseClient, profileId: string, found: { pl
 
   for (let i = 0; i < changes.length; i += CHUNK) {
     const rows = changes.slice(i, i + CHUNK).map((c) => ({
-      profile_id: profileId,
+      [target.keyCol]: target.key,
       change_id: c.changeId,
       season: c.season,
       time: c.time,
@@ -186,11 +199,11 @@ async function syncAccount(admin: SupabaseClient, profileId: string, found: { pl
       num_players: c.numPlayers,
       player_place: c.place ?? null,
     }))
-    const { error: e } = await admin.from('lounge_changes').upsert(rows, { onConflict: 'profile_id,reason,change_id' })
+    const { error: e } = await admin.from(target.changes).upsert(rows, { onConflict: `${target.keyCol},reason,change_id` })
     if (e) throw new Error(e.message)
   }
-  await fillPlaces(admin, profileId, changes).catch((err) => console.error('places', err))
-  await fillPartnerMmrs(admin, profileId, changes).catch((err) => console.error('partner mmr', err))
+  await fillPlaces(admin, target, changes).catch((err) => console.error('places', err))
+  await fillPartnerMmrs(admin, target, changes).catch((err) => console.error('partner mmr', err))
   return changes
 }
 
@@ -363,7 +376,7 @@ export async function syncLounge(admin: SupabaseClient, profileId: string, disco
     await admin.from('lounge_changes').delete().eq('profile_id', profileId)
     return { ok: true, linked: false, verified: await verifyEvents(admin, profileId, [], false) }
   }
-  const changes = await syncAccount(admin, profileId, found)
+  const changes = await syncAccount(admin, webTarget(profileId), found)
   const verified = await verifyEvents(admin, profileId, changes, true)
   // La imagen de la mesa es un extra: si falla, la verificación ya hecha se conserva
   await linkTables(admin, profileId, found.playerId, changes).catch((err) => console.error('link tables', err))
@@ -422,7 +435,7 @@ const PARTNER_CONCURRENCY = 6
  * Averigua el MMR que tenían tus compañeros de SQ antes de cada mesa: se pide el historial de cada compañero (por id) y se busca
  * el cambio de esa misma mesa. Se guarda en lounge_changes.partner_mmrs; las mesas sin resolver se reintentan en la siguiente.
  */
-export async function fillPartnerMmrs(admin: SupabaseClient, profileId: string, changes: LoungeChange[]): Promise<number> {
+async function fillPartnerMmrs(admin: SupabaseClient, target: LoungeTarget, changes: LoungeChange[]): Promise<number> {
   const need = changes.filter(
     (c) =>
       c.reason === 'Table' &&
@@ -469,9 +482,9 @@ export async function fillPartnerMmrs(admin: SupabaseClient, profileId: string, 
     await Promise.all(
       part.map(async ({ c, mmrs, partnerNames }) => {
         const { error } = await admin
-          .from('lounge_changes')
+          .from(target.changes)
           .update({ partner_mmrs: mmrs, partner_names: partnerNames })
-          .eq('profile_id', profileId)
+          .eq(target.keyCol, target.key)
           .eq('reason', 'Table')
           .eq('change_id', c.changeId)
         if (!error) {
@@ -493,8 +506,8 @@ const PLACE_BUDGET_MS = 8_000
  * El id del cambio de MMR de una mesa es el id de la mesa. Empieza por las más recientes y lo que falte se completa en la
  * siguiente sincronización.
  */
-export async function fillPlaces(admin: SupabaseClient, profileId: string, changes: LoungeChange[]): Promise<number> {
-  const need = changes.filter((c) => c.reason === 'Table' && !c.place && c.score !== null).sort((a, b) => b.time.localeCompare(a.time))
+async function fillPlaces(admin: SupabaseClient, target: LoungeTarget, changes: LoungeChange[]): Promise<number> {
+  const need = changes.filter((c) => c.reason === 'Table' && c.place == null && c.score !== null).sort((a, b) => b.time.localeCompare(a.time))
   let filled = 0
   let next = 0
   const started = Date.now()
@@ -504,10 +517,9 @@ export async function fillPlaces(admin: SupabaseClient, profileId: string, chang
         const c = need[next++]
         try {
           const t = await loungeGet<LoungeTable>(`table?tableId=${c.changeId}`)
-          if (!t) continue
-          const place = placeInTable(t, c.score as number)
-          if (!place) continue
-          const { error } = await admin.from('lounge_changes').update({ player_place: place }).eq('profile_id', profileId).eq('reason', 'Table').eq('change_id', c.changeId)
+          // 0 = la mesa ya no existe o no trae tu puntuación: no se vuelve a pedir
+          const place = t ? (placeInTable(t, c.score as number) ?? 0) : 0
+          const { error } = await admin.from(target.changes).update({ player_place: place }).eq(target.keyCol, target.key).eq('reason', 'Table').eq('change_id', c.changeId)
           if (!error) {
             c.place = place
             filled++
@@ -521,38 +533,104 @@ export async function fillPlaces(admin: SupabaseClient, profileId: string, chang
   return filled
 }
 
-/** Discord ID de un perfil (identidad de Discord de Supabase Auth) o null si no la tiene */
-async function discordIdOf(admin: SupabaseClient, profileId: string): Promise<string | null> {
-  const { data: auth } = await admin.auth.admin.getUserById(profileId)
-  const identity = auth.user?.identities?.find((i) => i.provider === 'discord')
-  return (identity?.identity_data?.provider_id as string | undefined) || (identity?.identity_data?.sub as string | undefined) || null
+// ───────────────────────── Caché pública del bot (sin registro en la web) ─────────────────────────
+
+/** Jugador del Lounge de un Discord (cualquiera, esté o no en MKW Hub) */
+export type CachedLoungePlayer = { loungeId: number; name: string }
+
+/** Una cuenta sin sincronizar nunca (la sincroniza quien dibuja la imagen la primera vez) */
+export const NEVER_SYNCED = '1970-01-01T00:00:00Z'
+
+/**
+ * Quién es en el Lounge un Discord: primero la caché; si no está, se pregunta al Lounge (una llamada rápida) y se crea la
+ * ficha vacía, que rellena la primera tarjeta que se dibuje y luego el trabajo automático. null si no tiene cuenta en el Lounge.
+ * Anota que se ha pedido ahora para que se refresque con frecuencia mientras se use.
+ */
+export async function loungePlayerForDiscord(admin: SupabaseClient, discordId: string): Promise<CachedLoungePlayer | null> {
+  const now = new Date().toISOString()
+  const { data: hit } = await admin.from('lounge_cache_players').select('lounge_id, name').eq('discord_id', discordId).maybeSingle()
+  if (hit) {
+    await admin.from('lounge_cache_players').update({ requested_at: now }).eq('discord_id', discordId)
+    return { loungeId: hit.lounge_id as number, name: hit.name as string }
+  }
+  const found = await findPlayer(discordId, 2_000)
+  if (!found) return null
+  const { error } = await admin
+    .from('lounge_cache_players')
+    .upsert({ lounge_id: found.playerId, discord_id: discordId, name: found.name, season: 0, synced_at: NEVER_SYNCED, requested_at: now }, { onConflict: 'lounge_id' })
+  if (error) throw new Error(error.message)
+  return { loungeId: found.playerId, name: found.name }
+}
+
+/** Descarga completa de un jugador de la caché (para la primera vez y para el cambio diario) */
+async function syncCachePlayer(admin: SupabaseClient, loungeId: number, name: string, discordId: string | null): Promise<void> {
+  await syncAccount(admin, cacheTarget(loungeId, discordId), { playerId: loungeId, name })
+}
+
+/** Primera descarga si la ficha está vacía; si no, no hace nada (lo demás lo mantiene el trabajo automático) */
+export async function ensureCachePlayer(admin: SupabaseClient, loungeId: number): Promise<void> {
+  const { data } = await admin.from('lounge_cache_players').select('name, discord_id, synced_at').eq('lounge_id', loungeId).maybeSingle()
+  if (!data || Date.parse(data.synced_at as string) > Date.parse(NEVER_SYNCED)) return
+  await syncCachePlayer(admin, loungeId, data.name as string, (data.discord_id as string | null) ?? null)
+}
+
+/** ¿Hay mesas de esta ficha sin su puesto individual? (se rellenan poco a poco en cada descarga completa) */
+async function missingPlaces(admin: SupabaseClient, loungeId: number): Promise<boolean> {
+  const { data } = await admin.from('lounge_cache_changes').select('change_id').eq('lounge_id', loungeId).eq('reason', 'Table').is('player_place', null).not('score', 'is', null).limit(1)
+  return (data?.length ?? 0) > 0
 }
 
 /**
- * Trabajo automático (lo lanza un programador externo cada pocos minutos, ver .github/workflows/lounge-sync.yml): vuelve a
- * descargar el Lounge de los jugadores enlazados cuyos datos tienen más de `maxAgeMs`, los más antiguos primero, y para al
- * llegar a `budgetMs`. Así el bot responde al instante con lo último guardado.
+ * Actualización barata: una sola llamada al Lounge (la temporada guardada) y solo se hace la descarga completa si hay algún cambio
+ * de MMR nuevo o faltan puestos por rellenar. Si no, solo se anota la hora de la comprobación.
+ */
+async function refreshCachePlayer(admin: SupabaseClient, row: { lounge_id: number; name: string; discord_id: string | null; season: number }, forceFull: boolean): Promise<'full' | 'checked'> {
+  const loungeId = row.lounge_id
+  const full = async () => {
+    await syncCachePlayer(admin, loungeId, row.name, row.discord_id)
+    return 'full' as const
+  }
+  if (forceFull || row.season < 1) return full()
+  const d = await loungeGet<PlayerDetails>(`player/details?id=${loungeId}&game=${LOUNGE_GAME}&season=${row.season}`)
+  if (!d) return full()
+  const { data: stored } = await admin.from('lounge_cache_changes').select('change_id, reason').eq('lounge_id', loungeId).eq('season', row.season).limit(5000)
+  const have = new Set((stored ?? []).map((r) => `${r.reason}|${r.change_id}`))
+  const fresh = parseChanges(d.mmrChanges, row.season).some((c) => !have.has(`${c.reason}|${c.changeId}`))
+  if (fresh || (await missingPlaces(admin, loungeId))) return full()
+  await admin.from('lounge_cache_players').update({ synced_at: new Date().toISOString() }).eq('lounge_id', loungeId)
+  return 'checked'
+}
+
+/**
+ * Trabajo automático (pg_cron cada minuto → api/sync?job=lounge): mantiene al día la caché del bot.
+ *  - Quien se ha pedido en las últimas 6 h se comprueba cada `hotMs` (por defecto 3 min).
+ *  - Quien se pidió en los últimos 14 días, cada hora.
+ *  - Con `full` (cron diario) se descarga completo a todos, para recoger cambios de temporada.
+ * Los más antiguos primero y para al llegar a `budgetMs`.
  */
 export async function syncStaleLounge(
   admin: SupabaseClient,
-  opts: { maxAgeMs?: number; budgetMs?: number } = {},
-): Promise<{ stale: number; synced: number; errors: number }> {
-  const { maxAgeMs = 15 * 60_000, budgetMs = 45_000 } = opts
+  opts: { full?: boolean; hotMs?: number; budgetMs?: number } = {},
+): Promise<{ due: number; full: number; checked: number; errors: number }> {
+  const { full = false, hotMs = 3 * 60_000, budgetMs = 45_000 } = opts
   const started = Date.now()
-  const cutoff = new Date(started - maxAgeMs).toISOString()
-  const { data, error } = await admin.from('lounge_players').select('profile_id').lt('synced_at', cutoff).order('synced_at', { ascending: true }).limit(200)
-  if (error) throw new Error(error.message)
-  const out = { stale: data?.length ?? 0, synced: 0, errors: 0 }
-  for (const row of data ?? []) {
+  const iso = (ms: number) => new Date(started - ms).toISOString()
+  const base = () => admin.from('lounge_cache_players').select('lounge_id, name, discord_id, season, synced_at, requested_at')
+  const rows = full
+    ? await base().order('synced_at', { ascending: true }).limit(300)
+    : await base()
+        .or(`and(requested_at.gt.${iso(6 * 3_600_000)},synced_at.lt.${iso(hotMs)}),and(requested_at.gt.${iso(14 * 24 * 3_600_000)},synced_at.lt.${iso(3_600_000)})`)
+        .order('synced_at', { ascending: true })
+        .limit(100)
+  if (rows.error) throw new Error(rows.error.message)
+  const out = { due: rows.data?.length ?? 0, full: 0, checked: 0, errors: 0 }
+  for (const row of rows.data ?? []) {
     if (Date.now() - started > budgetMs) break
-    const id = row.profile_id as string
     try {
-      const discordId = await discordIdOf(admin, id)
-      if (!discordId) continue
-      await syncLounge(admin, id, discordId)
-      out.synced++
+      const r = await refreshCachePlayer(admin, row as { lounge_id: number; name: string; discord_id: string | null; season: number }, full)
+      out[r === 'full' ? 'full' : 'checked']++
     } catch (err) {
-      console.error('stale lounge sync', id, err)
+      console.error('lounge cache refresh', row.lounge_id, err)
       out.errors++
     }
   }

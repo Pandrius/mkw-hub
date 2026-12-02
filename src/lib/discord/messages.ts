@@ -131,7 +131,7 @@ const es = {
   cmpAvgPos: 'Pos. media',
   cmpAvgPts: 'Pts/carrera',
   playerNotLinked: '{name} no ha entrado nunca en MKW Hub con Discord, así que no tengo sus estadísticas.',
-  noLounge: '{name} no tiene el Lounge enlazado en MKW Hub (se enlaza solo con una cuenta de Discord verificada en el Lounge).',
+  noLounge: '{name} no tiene cuenta en el Lounge de Mario Kart World con ese Discord (no hace falta estar en MKW Hub, pero sí tener el Discord verificado en el Lounge).',
   loungeNoTables: '{name} no tiene mesas del Lounge en ese periodo.',
   loungeTitle: '{name} · Lounge',
   loungeSeason: 'Temporada {season}',
@@ -191,7 +191,7 @@ const es = {
   colPlace: 'Puesto',
   colChange: 'MMR ±',
   colMmr: 'MMR',
-  noLastEvents: '{name} todavía no tiene mesas del Lounge en MKW Hub (se enlaza con una cuenta de Discord verificada en el Lounge).',
+  noLastEvents: '{name} todavía no tiene mesas en el Lounge.',
   lastDescription: 'Mostrando {n} de {total} mesas del Lounge',
 }
 
@@ -323,7 +323,7 @@ const en: Messages = {
   cmpAvgPos: 'Avg pos.',
   cmpAvgPts: 'Pts/race',
   playerNotLinked: "{name} has never signed in to MKW Hub with Discord, so I don't have their stats.",
-  noLounge: '{name} has no Lounge account linked on MKW Hub (it links automatically with a Discord account verified in the Lounge).',
+  noLounge: "{name} has no Mario Kart World Lounge account linked to that Discord (you don't need to be on MKW Hub, but your Discord must be verified in the Lounge).",
   loungeNoTables: '{name} has no Lounge tables in that period.',
   loungeTitle: '{name} · Lounge',
   loungeSeason: 'Season {season}',
@@ -383,7 +383,7 @@ const en: Messages = {
   colPlace: 'Place',
   colChange: 'MMR ±',
   colMmr: 'MMR',
-  noLastEvents: '{name} has no Lounge tables on MKW Hub yet (it links with a Discord account verified in the Lounge).',
+  noLastEvents: '{name} has no Lounge tables yet.',
   lastDescription: 'Showing {n} of {total} Lounge tables',
 }
 
