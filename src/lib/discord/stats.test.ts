@@ -74,7 +74,7 @@ const walk = (o: Def): Def[] => [o, ...(o.options ?? []).flatMap(walk)]
 describe('definición de comandos', () => {
   it('todos van en inglés, en minúsculas y con descripciones de hasta 100 caracteres en inglés y español', () => {
     for (const o of (COMMANDS as unknown as Def[]).flatMap(walk)) {
-      expect(o.name, o.name).toMatch(/^[a-z_]{1,32}$/)
+      expect(o.name, o.name).toMatch(/^[a-z0-9_]{1,32}$/)
       expect(o.description.length, o.name).toBeGreaterThan(0)
       expect(o.description.length, o.name).toBeLessThanOrEqual(100)
       expect(o.description_localizations?.['es-ES']?.length ?? 0, o.name).toBeGreaterThan(0)

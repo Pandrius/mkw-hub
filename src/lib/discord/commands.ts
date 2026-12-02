@@ -314,6 +314,24 @@ export const COMMANDS = [
       'Make a war table from both teams and each player’s points (sorted automatically)',
       'Crea la tabla de una war con los dos equipos y los puntos de cada jugador (se ordena sola)',
     ),
+    options: [
+      {
+        name: 'team_1',
+        ...d('Team 1: pick one or type any name or tag', 'Equipo 1: elige uno o escribe cualquier nombre o tag'),
+        type: 3,
+        required: true,
+        autocomplete: true,
+        max_length: 60,
+      },
+      {
+        name: 'team_2',
+        ...d('Team 2: pick one or type any name or tag', 'Equipo 2: elige uno o escribe cualquier nombre o tag'),
+        type: 3,
+        required: true,
+        autocomplete: true,
+        max_length: 60,
+      },
+    ],
   },
   {
     ...base,

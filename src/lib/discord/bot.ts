@@ -694,9 +694,9 @@ async function removeTime(ctx: Ctx, opts: Record<string, unknown>): Promise<Inte
 }
 
 // --- /table ---------------------------------------------------------------------------------------
-type ResolvedTeam = { tag: string; name: string; logoUrl: string | null }
+type ResolvedTeam = { id?: number; tag: string; name: string; logoUrl: string | null }
 
-const fromTeamRef = (t: TeamRef): ResolvedTeam => ({ tag: t.tag, name: t.name, logoUrl: t.logoUrl ?? null })
+const fromTeamRef = (t: TeamRef): ResolvedTeam => ({ id: t.id, tag: t.tag, name: t.name, logoUrl: t.logoUrl ?? null })
 
 /**
  * Equipo de la web a partir de lo escrito: el elegido en el autocompletado (team:<id>), o el único equipo cuyo tag o nombre
@@ -717,25 +717,28 @@ async function resolveTeam(ctx: Ctx, raw: string | undefined): Promise<ResolvedT
   return pick ? fromTeamRef(pick) : { tag: text.slice(0, 12), name: '', logoUrl: null }
 }
 
-/** /table: sin parámetros, siempre abre la ventana con la plantilla; la tabla se genera al enviarla (onTableModal) */
-function makeTable(ctx: Ctx): InteractionResponse {
-  const field = (custom_id: string, label: string, style: 1 | 2, required: boolean, max_length: number, placeholder: string) => ({
+/** Para llevar un equipo en el custom_id de la ventana: «#id» si está en la web, «=texto» si es un tag libre */
+const teamKey = (t: ResolvedTeam) => (t.id !== undefined ? `#${t.id}` : `=${t.tag.replace(/\|/g, '')}`.slice(0, 20))
+
+/** /table team_1 team_2: los equipos se eligen con el buscador (obligatorios) y se abre la ventana con el resto de la plantilla; la tabla se genera al enviarla (onTableModal) */
+async function makeTable(ctx: Ctx, opts: Record<string, unknown>): Promise<InteractionResponse> {
+  const [home, away] = await Promise.all([resolveTeam(ctx, str(opts.team_1)), resolveTeam(ctx, str(opts.team_2))])
+  if (!home || !away) throw new UserError('tableNeedsTeam')
+  const field = (custom_id: string, label: string, required: boolean, max_length: number, placeholder: string) => ({
     type: 1 as const,
-    components: [{ type: 4 as const, custom_id, label, style, required, max_length, placeholder }],
+    components: [{ type: 4 as const, custom_id, label: label.slice(0, 45), style: 2 as const, required, max_length, placeholder }],
   })
   // Los ejemplos van de placeholder: salen en gris y desaparecen solos al escribir encima
   const players = 'Peckmat 85\nBob 70\nCarl 15+12+10\n…'
   return {
     type: ResponseType.Modal,
     data: {
-      custom_id: 'table',
-      title: msg(ctx.lang, 'modalTitle'),
+      custom_id: `table|${teamKey(home)}|${teamKey(away)}`,
+      title: `${home.tag} vs ${away.tag}`.slice(0, 45),
       components: [
-        field('options', msg(ctx.lang, 'modalOptions'), 2, false, 400, msg(ctx.lang, 'modalOptionsHint')),
-        field('home', msg(ctx.lang, 'modalTeam1'), 1, true, 60, 'MKH'),
-        field('homePlayers', msg(ctx.lang, 'modalPlayers1'), 2, false, 1000, players),
-        field('away', msg(ctx.lang, 'modalTeam2'), 1, true, 60, 'ABC'),
-        field('awayPlayers', msg(ctx.lang, 'modalPlayers2'), 2, false, 1000, players),
+        field('options', msg(ctx.lang, 'modalOptions'), false, 400, msg(ctx.lang, 'modalOptionsHint')),
+        field('homePlayers', msg(ctx.lang, 'modalPlayersOf', { team: home.tag }), false, 1000, players),
+        field('awayPlayers', msg(ctx.lang, 'modalPlayersOf', { team: away.tag }), false, 1000, players),
       ],
     },
   }
@@ -760,15 +763,23 @@ function tableReply(ctx: Ctx, t: TableParts): InteractionResponse {
   return reply({ embeds: [embed], components })
 }
 
-/** Ventana de /table enviada: busca cada equipo en la web (para su tag y su logo) y monta la tabla con lo escrito */
+/** Ventana de /table enviada: recupera los dos equipos del custom_id y monta la tabla con lo escrito */
 async function onTableModal(ctx: Ctx): Promise<InteractionResponse> {
+  const [, homeKey = '', awayKey = ''] = (ctx.i.data?.custom_id ?? '').split('|')
   const values = new Map((ctx.i.data?.components ?? []).flatMap((r) => r.components ?? []).map((c) => [c.custom_id, c.value ?? '']))
+  const team = async (key: string): Promise<ResolvedTeam | null> => {
+    if (key.startsWith('#')) {
+      const found = await ctx.store.teamById(Number(key.slice(1)))
+      return found ? fromTeamRef(found) : null
+    }
+    return key.length > 1 ? { tag: key.slice(1), name: '', logoUrl: null } : null
+  }
+  const [home, away] = await Promise.all([team(homeKey), team(awayKey)])
+  if (!home || !away) throw new UserError('tableNeedsTeam')
   const homePlayers = parseTablePlayers(values.get('homePlayers'))
   if (isParseError(homePlayers)) throw new UserError(homePlayers.error, homePlayers.vars)
   const awayPlayers = parseTablePlayers(values.get('awayPlayers'))
   if (isParseError(awayPlayers)) throw new UserError(awayPlayers.error, awayPlayers.vars)
-  const [home, away] = await Promise.all([resolveTeam(ctx, values.get('home')), resolveTeam(ctx, values.get('away'))])
-  if (!home || !away) throw new UserError('tableNeedsTeam')
   if (homePlayers.length + awayPlayers.length === 0) throw new UserError('tableNoPlayers')
   return tableReply(ctx, { ...parseTableExtras(values.get('options')), home, away, homePlayers, awayPlayers })
 }
@@ -779,6 +790,7 @@ async function autocomplete(ctx: Ctx): Promise<InteractionResponse> {
   const focused = all.find((o) => o.focused)
   let choices: { name: string; value: string }[] = []
   const teamField =
+    (ctx.i.data?.name === 'table' && (focused?.name === 'team_1' || focused?.name === 'team_2')) ||
     (ctx.i.data?.name === 'event' && focused?.name === 'opponent') ||
     ((ctx.i.data?.name === 'display_time' || ctx.i.data?.name === 'display_all_times') && focused?.name === 'team')
   if (focused && teamField) {
@@ -844,7 +856,7 @@ export async function handleInteraction(i: Interaction, store: BotStore, options
       case InteractionType.MessageComponent:
         return await onButton(ctx)
       case InteractionType.ModalSubmit:
-        return ctx.i.data?.custom_id === 'table' ? await onTableModal(ctx) : (() => { throw new UserError('unknownCommand') })()
+        return (ctx.i.data?.custom_id ?? '').startsWith('table|') ? await onTableModal(ctx) : (() => { throw new UserError('unknownCommand') })()
       case InteractionType.ApplicationCommand:
         break
       default:
@@ -859,7 +871,7 @@ export async function handleInteraction(i: Interaction, store: BotStore, options
     if (name === 'last') return await showLast(ctx, optionsOf(top))
     if (name === 'track') return await showTrack(ctx, optionsOf(top))
     if (name === 'compare') return await showCompare(ctx, optionsOf(top))
-    if (name === 'table') return makeTable(ctx)
+    if (name === 'table') return await makeTable(ctx, optionsOf(top))
     if (name === 'time') return await setTime(ctx, optionsOf(top))
     if (name === 'show_ach') return await showAch(ctx, optionsOf(top))
     if (name === 'display_time') return await showTime(ctx, optionsOf(top))

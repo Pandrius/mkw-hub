@@ -428,43 +428,46 @@ describe('/show_ach', () => {
 })
 
 describe('/table', () => {
-  /** Lo que escribe quien rellena la ventana (los campos que no se mandan van vacíos) */
-  const submit = (fields: Record<string, string>, user = '111'): Interaction => ({
-    type: InteractionType.ModalSubmit,
-    channel_id: '999',
-    member: { user: { id: user } },
-    data: { custom_id: 'table', components: Object.entries(fields).map(([custom_id, value]) => ({ components: [{ custom_id, value }] })) },
-  })
+  /** Abre /table con los dos equipos y devuelve lo que se envía al rellenar la ventana (los campos que no se mandan van vacíos) */
+  async function fill(team_1: string, team_2: string, fields: Record<string, string>, user = '111') {
+    const { store } = memoryStore()
+    const opened = (await handleInteraction(command('table', [opt('team_1', team_1), opt('team_2', team_2)], user), store, SITE)) as { type: number; data: { custom_id: string } }
+    expect(opened.type).toBe(9)
+    const modal: Interaction = {
+      type: InteractionType.ModalSubmit,
+      channel_id: '999',
+      member: { user: { id: user } },
+      data: { custom_id: opened.data.custom_id, components: Object.entries(fields).map(([custom_id, value]) => ({ components: [{ custom_id, value }] })) },
+    }
+    return handleInteraction(modal, store, SITE)
+  }
   type Embeds = { data: { embeds: { url: string; description: string; image: { url: string } }[]; components: { components: { style: number; url: string; label: string }[] }[] } }
 
-  it('/table no tiene parámetros y siempre abre la ventana con la plantilla', async () => {
+  it('los dos equipos son obligatorios en el comando y la ventana trae el resto de la plantilla', async () => {
     const { store } = memoryStore()
-    const res = await handleInteraction(command('table', []), store, SITE)
-    const data = res as { type: number; data: { custom_id: string; components: { components: { custom_id: string; value?: string; placeholder?: string; style: number }[] }[] } }
+    const res = await handleInteraction(command('table', [opt('team_1', 'team:10'), opt('team_2', 'abc')]), store, SITE)
+    const data = res as { type: number; data: { title: string; components: { components: { custom_id: string; label: string; value?: string; placeholder?: string }[] }[] } }
     expect(data.type).toBe(9)
-    expect(data.data.custom_id).toBe('table')
+    expect(data.data.title).toBe('MKH vs ABC')
     const fields = data.data.components.map((r) => r.components[0])
-    // Título/diseño/fondo arriba y luego cada equipo: nombre aparte de sus jugadores
-    expect(fields.map((f) => f.custom_id)).toEqual(['options', 'home', 'homePlayers', 'away', 'awayPlayers'])
+    expect(fields.map((f) => f.custom_id)).toEqual(['options', 'homePlayers', 'awayPlayers'])
+    expect(fields[1].label).toBe('MKH: jugadores y puntos')
     // Los ejemplos son placeholder (en gris, se sustituyen al escribir): ninguno viene como texto ya escrito
     expect(fields.every((f) => f.value === undefined && !!f.placeholder)).toBe(true)
-    expect(fields[2].placeholder).toContain('Peckmat 85')
+    expect(fields[1].placeholder).toContain('Peckmat 85')
+    // Sin equipos no se abre nada
+    const none = await handleInteraction(command('table', []), store, SITE)
+    expect(none).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining('Indica los dos equipos') } })
   })
 
   it('no hace falta estar registrado en la web (999 no tiene perfil)', async () => {
-    const { store } = memoryStore()
-    const res = await handleInteraction(submit({ home: 'mkh', homePlayers: 'A 85\nB 70', away: 'abc', awayPlayers: '' }, '999'), store, SITE)
+    const res = await fill('team:10', 'abc', { homePlayers: 'A 85\nB 70', awayPlayers: '' }, '999')
     expect(res).toMatchObject({ data: { embeds: [{ title: 'MKH vs ABC' }] } })
     expect((res as { data: { flags?: number } }).data.flags).toBeUndefined()
   })
 
-  it('busca cada equipo en la web: tag, nombre y logo; y el botón abre el editor', async () => {
-    const { store } = memoryStore()
-    const res = await handleInteraction(
-      submit({ home: 'MKW Hub', homePlayers: 'Peckmat 85\nBob = 70\nC 1\nD 1\nE 1\nF 1', away: 'alphabet', awayPlayers: 'X 15+12+10\nY 50' }),
-      store,
-      SITE,
-    )
+  it('el equipo elegido da su tag, nombre y logo; y el botón abre el editor', async () => {
+    const res = await fill('team:10', 'team:20', { homePlayers: 'Peckmat 85\nBob = 70\nC 1\nD 1\nE 1\nF 1', awayPlayers: 'X 15+12+10\nY 50' })
     expect(res).toMatchObject({
       data: {
         embeds: [
@@ -486,44 +489,44 @@ describe('/table', () => {
     expect(data.embeds[0].url).toContain('https://mkw-hub.vercel.app/t?d=')
   })
 
+  it('escribir el nombre o el tag de un equipo de la web también lo encuentra', async () => {
+    const res = await fill('alphabet', 'MKW Hub', { homePlayers: 'A 10', awayPlayers: 'B 5' })
+    expect(res).toMatchObject({ data: { embeds: [{ title: 'ABC vs MKH', author: { name: 'ABC · Alphabet' } }] } })
+  })
+
   it('título, diseño y fondo van en la primera caja, en cualquier orden', async () => {
-    const { store } = memoryStore()
     const bg = 'https://cdn.discordapp.com/attachments/1/2/fondo.png?ex=1'
-    const res = await handleInteraction(submit({ options: `Final del torneo\nVersus\n${bg}`, home: 'mkh', homePlayers: 'A 10', away: 'abc', awayPlayers: 'B 5' }), store, SITE)
+    const res = await fill('team:10', 'abc', { options: `Final del torneo\nVersus\n${bg}`, homePlayers: 'A 10', awayPlayers: 'B 5' })
     expect(res).toMatchObject({ data: { embeds: [{ title: 'Final del torneo', image: { url: expect.stringContaining('&design=versus&') } }] } })
     const data = (res as Embeds).data
     expect(new URL(data.embeds[0].image.url).searchParams.get('bg')).toBe(bg)
     // El editor se abre con el mismo diseño
     const d = new URL(data.embeds[0].url).searchParams.get('d')!
     expect(JSON.parse(Buffer.from(d.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString()).d.p).toBe('versus')
-    // Sin nada: título por defecto, diseño oficial y sin fondo (una línea que no es diseño ni URL cuenta como título)
-    const plain = await handleInteraction(submit({ options: '', home: 'mkh', homePlayers: 'A 10', away: 'abc', awayPlayers: '' }), store, SITE)
+    // Sin nada: título por defecto, diseño oficial y sin fondo
+    const plain = await fill('team:10', 'abc', { options: '', homePlayers: 'A 10', awayPlayers: '' })
     expect(plain).toMatchObject({ data: { embeds: [{ title: 'MKH vs ABC', image: { url: expect.stringContaining('&design=official&') } }] } })
     expect(new URL((plain as Embeds).data.embeds[0].image.url).searchParams.has('bg')).toBe(false)
   })
 
   it('un equipo que no está en la web se usa tal cual como tag', async () => {
-    const { store } = memoryStore()
-    const res = await handleInteraction(submit({ home: 'abc', homePlayers: 'A 10', away: 'RKL-2', awayPlayers: 'B 5' }), store, SITE)
+    const res = await fill('team:20', 'RKL-2', { homePlayers: 'A 10', awayPlayers: 'B 5' })
     expect(res).toMatchObject({ data: { embeds: [{ title: 'ABC vs RKL-2', author: { name: 'ABC · Alphabet' } }] } })
   })
 
-  it('avisa si un jugador no tiene puntos, falta un equipo o no hay jugadores', async () => {
-    const { store } = memoryStore()
-    const bad = await handleInteraction(submit({ home: 'mkh', homePlayers: 'Peckmat 85\nBob', away: 'abc', awayPlayers: '' }), store, SITE)
+  it('avisa si un jugador no tiene puntos o no hay jugadores', async () => {
+    const bad = await fill('team:10', 'abc', { homePlayers: 'Peckmat 85\nBob', awayPlayers: '' })
     expect(bad).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining('«Bob»') } })
-    const noTeam = await handleInteraction(submit({ home: '', homePlayers: 'A 10', away: 'abc', awayPlayers: '' }), store, SITE)
-    expect(noTeam).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining('Indica los dos equipos') } })
-    const noPlayers = await handleInteraction(submit({ home: 'mkh', homePlayers: '', away: 'abc', awayPlayers: '' }), store, SITE)
+    const noPlayers = await fill('team:10', 'abc', { homePlayers: '', awayPlayers: '' })
     expect(noPlayers).toMatchObject({ data: { flags: EPHEMERAL } })
   })
 
-  it('autocompleta equipos por nombre o tag en otros comandos, y los tuyos si no escribes nada', async () => {
+  it('autocompleta equipos por nombre o tag, y los tuyos si no escribes nada', async () => {
     const { store } = memoryStore()
-    const ask = (value: string) =>
-      handleInteraction({ type: InteractionType.Autocomplete, member: { user: { id: '111' } }, data: { name: 'display_time', options: [{ name: 'team', type: 3, value, focused: true }] } }, store, SITE)
+    const ask = (value: string, name = 'team_1') =>
+      handleInteraction({ type: InteractionType.Autocomplete, member: { user: { id: '111' } }, data: { name: 'table', options: [{ name, type: 3, value, focused: true }] } }, store, SITE)
     expect(await ask('alpha')).toMatchObject({ data: { choices: [{ name: 'Alphabet [ABC]', value: 'team:20' }] } })
-    expect(await ask('')).toMatchObject({ data: { choices: [{ value: 'team:10' }] } })
+    expect(await ask('', 'team_2')).toMatchObject({ data: { choices: [{ value: 'team:10' }] } })
   })
 })
 
