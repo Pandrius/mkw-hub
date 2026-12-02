@@ -435,6 +435,42 @@ describe('/table', () => {
     expect((res as { data: { flags?: number } }).data.flags).toBeUndefined()
   })
 
+  it('sin jugadores abre una ventana con la plantilla de 12 líneas y los equipos ya elegidos', async () => {
+    const { store } = memoryStore()
+    const res = await handleInteraction(command('table', [opt('team', 'team:10'), opt('opponent', 'abc'), opt('title', 'Final'), opt('design', 'versus')]), store, SITE)
+    const data = (res as { type: number; data: { custom_id: string; components: { components: { custom_id: string; value: string }[] }[] } })
+    expect(data.type).toBe(9)
+    expect(data.data.custom_id).toBe('table:versus:10:')
+    const input = (id: string) => data.data.components.map((r) => r.components[0]).find((c) => c.custom_id === id)!
+    expect(input('home').value).toBe('MKH')
+    expect(input('away').value).toBe('ABC')
+    expect(input('title').value).toBe('Final')
+    const lines = input('players').value.split('\n')
+    expect(lines).toHaveLength(12)
+    expect(lines[0]).toBe('Jugador 1 Puntos')
+  })
+
+  it('al enviar la ventana monta la tabla: líneas 1-6 un equipo, 7-12 el rival, las sin tocar se ignoran', async () => {
+    const { store } = memoryStore()
+    const players = ['A 10', 'B 20', 'Jugador 3 Puntos', 'D 5', 'E 5', 'F 5', 'G 7', 'H 9', 'Jugador 9 Puntos', '', '', ''].join('\n')
+    const modal: Interaction = {
+      type: InteractionType.ModalSubmit,
+      channel_id: '999',
+      member: { user: { id: '111' } },
+      data: {
+        custom_id: 'table:versus:10:',
+        components: [
+          { components: [{ custom_id: 'home', value: 'MKH' }] },
+          { components: [{ custom_id: 'away', value: 'abc' }] },
+          { components: [{ custom_id: 'title', value: '' }] },
+          { components: [{ custom_id: 'players', value: players }] },
+        ],
+      },
+    }
+    const res = await handleInteraction(modal, store, SITE)
+    expect(res).toMatchObject({ data: { embeds: [{ description: expect.stringContaining('**MKH** 45 – 16 **ABC**'), image: { url: expect.stringContaining('&design=versus&') } }] } })
+  })
+
   it('hace la tabla con el tag y el logo del equipo, y el enlace al editor', async () => {
     const { store } = memoryStore()
     const res = await handleInteraction(

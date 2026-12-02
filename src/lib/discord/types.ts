@@ -8,6 +8,7 @@ export const InteractionType = {
   ApplicationCommand: 2,
   MessageComponent: 3,
   Autocomplete: 4,
+  ModalSubmit: 5,
 } as const
 
 export const ResponseType = {
@@ -15,6 +16,7 @@ export const ResponseType = {
   ChannelMessage: 4,
   UpdateMessage: 7,
   AutocompleteResult: 8,
+  Modal: 9,
 } as const
 
 export const OptionType = {
@@ -54,6 +56,8 @@ export type Interaction = {
     custom_id?: string
     /** Datos de los usuarios mencionados en las opciones de tipo usuario */
     resolved?: { users?: Record<string, DiscordUser> }
+    /** Ventana emergente enviada (MODAL_SUBMIT): un campo de texto por fila */
+    components?: { components?: { custom_id: string; value?: string }[] }[]
   }
 }
 
@@ -86,4 +90,9 @@ export type MessageData = {
 export type InteractionResponse =
   | { type: typeof ResponseType.Pong }
   | { type: typeof ResponseType.ChannelMessage | typeof ResponseType.UpdateMessage; data: MessageData }
+  | { type: typeof ResponseType.Modal; data: ModalData }
   | { type: typeof ResponseType.AutocompleteResult; data: { choices: { name: string; value: string }[] } }
+
+/** Campo de texto de una ventana emergente (style 1 = una línea, 2 = varias) */
+export type TextInput = { type: 4; custom_id: string; label: string; style: 1 | 2; value?: string; required?: boolean; max_length?: number }
+export type ModalData = { custom_id: string; title: string; components: { type: 1; components: TextInput[] }[] }

@@ -2,7 +2,7 @@ import { buildTable, encodeWar, isPointsExpression, MAX_SHARE_LENGTH, newPlayerI
 import { isAllowedLogoUrl } from '../logoProxy.js'
 import { PRESET_IDS } from '../warDesign.js'
 import type { BotLang } from './messages.js'
-import type { ParseError } from './parse.js'
+import { isParseError, type ParseError } from './parse.js'
 import type { Embed } from './types.js'
 
 /** /table: tabla de una war a partir de los jugadores y sus puntos (lógica pura, sin Discord ni base de datos). */
@@ -33,6 +33,28 @@ export function parseTablePlayers(input: string | undefined): TablePlayerInput[]
   if (out.length > MAX_TABLE_PLAYERS) return { error: 'tableTooMany', vars: { n: MAX_TABLE_PLAYERS } }
   return out
 }
+
+/** Plantilla de la ventana de /table: una línea por jugador (1-6 primer equipo, 7-12 rival) con huecos para el nombre y los puntos */
+export function tableTemplate(lang: BotLang): string {
+  return Array.from({ length: MAX_TABLE_PLAYERS }, (_, i) => (lang === 'es' ? `Jugador ${i + 1} Puntos` : `Player ${i + 1} Points`)).join('\n')
+}
+
+/** Línea de la plantilla que no se ha tocado */
+const UNTOUCHED = /^(player|jugador)\s*\d+\s+(points|puntos)$/i
+
+/** La plantilla rellena: las líneas 1-6 son del primer equipo y las 7-12 del rival; las vacías o sin tocar se ignoran */
+export function parseTemplate(input: string | undefined): { home: TablePlayerInput[]; away: TablePlayerInput[] } | ParseError {
+  const lines = (input ?? '').split('\n').map((l) => l.trim())
+  const half = (from: number, to: number) => parseTablePlayers(lines.slice(from, to).filter((l) => l && !UNTOUCHED.test(l)).join('\n'))
+  // Más de 12 líneas con texto: probablemente se han pegado más jugadores de los que caben
+  if (lines.slice(MAX_TABLE_PLAYERS).some(Boolean)) return { error: 'tableTooMany', vars: { n: MAX_TABLE_PLAYERS } }
+  const home = half(0, 6)
+  if (isParseError(home)) return home
+  const away = half(6, 12)
+  if (isParseError(away)) return away
+  return { home, away }
+}
+
 
 export type TableTeamInput = { tag: string; name: string; logoUrl: string | null; players: TablePlayerInput[] }
 

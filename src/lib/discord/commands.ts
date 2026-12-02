@@ -333,9 +333,8 @@ export const COMMANDS = [
       },
       {
         name: 'players',
-        ...d('"name points" separated by commas: first team’s 6 first, then the opponent’s 6', '«nombre puntos» separados por comas: los 6 del primer equipo y luego los 6 del rival'),
+        ...d('"name points" comma-separated (6+6). Empty = opens a template', '«nombre puntos» separados por comas (6+6). Vacío = se abre una plantilla'),
         type: 3,
-        required: true,
         max_length: 600,
       },
       {
