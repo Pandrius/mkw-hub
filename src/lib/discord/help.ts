@@ -20,7 +20,7 @@ const COLOR_HELP = 0xffd500
 
 /** A qué bloque del /help pertenece cada comando */
 const GROUPS = {
-  record: ['event', 'race', 'fix', 'sub', 'delete'],
+  record: ['register', 'event', 'race', 'fix', 'sub', 'delete'],
   stats: ['stats', 'last', 'track', 'compare'],
   times: ['time', 'display_time', 'display_all_times', 'delete_time'],
   other: ['table', 'help'],

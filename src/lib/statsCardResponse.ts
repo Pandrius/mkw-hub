@@ -2,17 +2,22 @@
  * Respuesta HTTP con una tarjeta de estadísticas de un jugador como imagen PNG, para el bot de Discord. La sirve api/table.ts:
  *   /api/table?kind=lounge&p=<id del perfil>[&season=N][&design=official][&lang=es|en][&v=<versión>]   estadísticas del Lounge (/stats)
  *   /api/table?kind=last&p=<id del perfil>[&count=N][&design=…][&lang=…][&v=…]                          últimas mesas del Lounge (/last)
+ *   /api/table?kind=tracks&p=<id del perfil>[&type=all|war|lounge|sq][&n=4][&show=both|best|worst][&design=…][&lang=…][&v=…]   pistas (/stats mode:Tracks)
  * (en el plan Hobby de Vercel solo caben 12 funciones, así que comparte la de las tablas). Dibuja con el mismo motor y los mismos
  * diseños que las tablas. Lee de la base de datos lo mismo que ya enseña la web; `v` solo sirve para que Discord no reutilice una imagen
  * guardada de antes. Sus imports llevan .js por las funciones de Vercel.
  */
 import { createClient } from '@supabase/supabase-js'
 import { lastCardLabels, loungeCardLabels } from './discord/loungeView.js'
+import { tracksCardLabels } from './discord/tracksView.js'
+import { asFilter } from './discord/statsView.js'
 import { supabaseBotStore } from './discord/store.js'
 import { drawLoungeCard } from './loungeCard.js'
 import { DEFAULT_LAST, drawLastCard } from './loungeLast.js'
 import { fontReader } from './serverFonts.js'
+import { computePlayerAnalytics } from './playerAnalytics.js'
 import { renderCanvasPng } from './tableImageServer.js'
+import { asTracksShow, DEFAULT_TRACK_COUNT, drawTracksCard, MAX_TRACK_COUNT } from './tracksCard.js'
 import { parseDesign, PRESET_IDS } from './warDesign.js'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -26,7 +31,7 @@ const intParam = (url: URL, name: string): number | undefined => {
 export async function statsCardResponse(url: URL): Promise<Response> {
   const kind = url.searchParams.get('kind')
   const profileId = url.searchParams.get('p') ?? ''
-  if ((kind !== 'lounge' && kind !== 'last') || !UUID.test(profileId)) return new Response('Bad request', { status: 400 })
+  if ((kind !== 'lounge' && kind !== 'last' && kind !== 'tracks') || !UUID.test(profileId)) return new Response('Bad request', { status: 400 })
 
   const supabaseUrl = process.env.VITE_SUPABASE_URL
   const secretKey = process.env.SUPABASE_SECRET_KEY
@@ -45,6 +50,15 @@ export async function statsCardResponse(url: URL): Promise<Response> {
       const count = Math.max(1, intParam(url, 'count') ?? DEFAULT_LAST)
       const summary = await store.lastLoungeEvents(profileId, count)
       png = summary.events.length === 0 ? null : await renderCanvasPng(read, () => drawLastCard(summary, lastCardLabels(lang, summary), design))
+    } else if (kind === 'tracks') {
+      const filter = asFilter(url.searchParams.get('type'))
+      const analytics = computePlayerAnalytics(await store.timeline(profileId), filter)
+      if (analytics) {
+        const name = await store.profileName(profileId)
+        const count = Math.min(MAX_TRACK_COUNT, Math.max(1, intParam(url, 'n') ?? DEFAULT_TRACK_COUNT))
+        const show = asTracksShow(url.searchParams.get('show'))
+        png = await renderCanvasPng(read, () => drawTracksCard(analytics, tracksCardLabels(lang, filter), design, { name, count, show }))
+      } else png = null
     } else {
       const season = intParam(url, 'season')
       const summary = await store.lounge(profileId)

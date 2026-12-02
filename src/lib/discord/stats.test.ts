@@ -83,7 +83,7 @@ describe('definición de comandos', () => {
   })
 
   it('el catálogo incluye lo esperado y las opciones obligatorias van antes que las opcionales', () => {
-    expect(COMMANDS.map((c) => c.name)).toEqual(['help', 'event', 'race', 'fix', 'sub', 'stats', 'last', 'table', 'delete', 'time', 'display_time', 'display_all_times', 'delete_time', 'track', 'compare'])
+    expect(COMMANDS.map((c) => c.name)).toEqual(['help', 'register', 'event', 'race', 'fix', 'sub', 'stats', 'last', 'table', 'delete', 'time', 'display_time', 'display_all_times', 'delete_time', 'track', 'compare'])
     for (const c of COMMANDS as unknown as Def[]) {
       const flags = (c.options ?? []).filter((o) => o.type !== 1).map((o) => Boolean(o.required))
       expect(flags, c.name).toEqual([...flags].sort((a, b) => Number(b) - Number(a)))
@@ -94,7 +94,7 @@ describe('definición de comandos', () => {
     for (const lang of ['en', 'es'] as const) {
       const e = helpEmbed(lang, 'https://x.test')
       const text = (e.fields ?? []).map((f) => f.value).join('\n')
-      for (const must of ['/help', '/event start', '/event show', '/event finish', '/race', '/fix', '/sub', '/stats', '/last', '/track', '/compare', '/table', '/delete race', '/delete event']) {
+      for (const must of ['/help', '/event start', '/event show', '/event finish', '/race', '/fix', '/sub', '/stats', '/last', '/track', '/compare', '/table', '/register', '/delete race', '/delete event']) {
         expect(text, `${lang} ${must}`).toContain(must)
       }
       for (const f of e.fields ?? []) expect(f.value.length).toBeLessThan(1000)
@@ -131,14 +131,21 @@ describe('comandos de estadísticas', () => {
     expect(await handleInteraction(call('help'), store(), SITE)).toMatchObject({ data: { embeds: [{ title: 'MKW Hub commands' }] } })
   })
 
-  it('/stats de pistas con filtro', async () => {
-    const res = await handleInteraction(call('stats', [opt('mode', 'tracks'), opt('type', 'war')]), store(), SITE)
-    expect(res).toMatchObject({ data: { embeds: [{ title: 'Ana · stats', description: expect.stringContaining('All events · War') }] } })
+  it('/stats de pistas: tarjeta con el filtro, cuántas y cuáles', async () => {
+    const res = await handleInteraction(call('stats', [opt('mode', 'tracks'), opt('type', 'war'), opt('count', 6, 4), opt('show', 'worst'), opt('design', 'neon')]), store(), SITE)
+    expect(res).toMatchObject({ data: { embeds: [{ title: 'Ana · tracks', description: expect.stringContaining('6 races in 2 events') }] } })
+    const image = new URL((res as { data: { embeds: { image: { url: string } }[] } }).data.embeds[0].image.url)
+    expect(image.origin + image.pathname).toBe('https://x.test/api/table')
+    expect(Object.fromEntries(image.searchParams)).toMatchObject({ kind: 'tracks', p: 'p-a', type: 'war', n: '6', show: 'worst', design: 'neon', lang: 'en' })
+    // Por defecto, 4 mejores y 4 peores
+    const dflt = await handleInteraction(call('stats', [opt('mode', 'tracks')]), store(), SITE)
+    const params = new URL((dflt as { data: { embeds: { image: { url: string } }[] } }).data.embeds[0].image.url).searchParams
+    expect([params.get('n'), params.get('show'), params.get('design')]).toEqual(['4', 'both', 'official'])
   })
 
   it('/stats de otra persona y /track', async () => {
     const other = await handleInteraction(call('stats', [opt('mode', 'tracks'), opt('player', '222', 6)]), store(), SITE)
-    expect(other).toMatchObject({ data: { embeds: [{ title: 'Bob · stats' }] } })
+    expect(other).toMatchObject({ data: { embeds: [{ title: 'Bob · tracks' }] } })
     const track = await handleInteraction(call('track', [opt('track', 'rr')]), store(), SITE)
     expect(track).toMatchObject({ data: { embeds: [{ title: expect.stringContaining('RR') }] } })
   })

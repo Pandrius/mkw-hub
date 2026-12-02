@@ -678,3 +678,33 @@ describe('idioma de las respuestas', () => {
     expect(bad).toMatchObject({ data: { content: expect.stringContaining('I can’t read the time') } })
   })
 })
+
+describe('/register', () => {
+  const run = (user: string, options = SITE_DEFAULT, linked: Record<string, string> = { '111': 'profile-1' }) =>
+    handleInteraction(command('register', [], user), memoryStore(linked, {}, { 'profile-1': 'Peckmat' }).store, options)
+
+  it('si ya está conectado lo dice, con el nombre de su cuenta, y solo lo ve quien lo pide', async () => {
+    const res = await run('111')
+    expect(res).toMatchObject({
+      data: {
+        flags: EPHEMERAL,
+        embeds: [{ title: 'Connect your MKW Hub account', description: expect.stringContaining('connected as **Peckmat**') }],
+        components: [{ components: [{ style: 5, url: 'https://mkw-hub.vercel.app' }] }],
+      },
+    })
+  })
+
+  it('si no lo está, explica cómo unir Discord con la web y lleva un botón al sitio', async () => {
+    const res = await run('999')
+    expect(res).toMatchObject({
+      data: { flags: EPHEMERAL, embeds: [{ description: expect.stringContaining('Sign in') }], components: [{ components: [{ style: 5, label: 'Open MKW Hub' }] }] },
+    })
+    expect((res as { data: { embeds: { description: string }[] } }).data.embeds[0].description).toContain('Discord')
+  })
+
+  it('los errores de «no estás conectado» remiten a /register', async () => {
+    const { store } = memoryStore({})
+    const res = await handleInteraction(command('time', [opt('track', 'CC'), opt('time', '1:30.000')], '999'), store, SITE_DEFAULT)
+    expect((res as { data: { content: string } }).data.content).toContain('/register')
+  })
+})

@@ -23,7 +23,10 @@ import {
 } from './parse.js'
 import { helpEmbed } from './help.js'
 import { finishSummaryEmbed, scoreboardEmbed } from './render.js'
-import { asFilter, compareEmbed, selectTimeline, statsEmbed, trackEmbed } from './statsView.js'
+import { asFilter, compareEmbed, selectTimeline, trackEmbed } from './statsView.js'
+import { computePlayerAnalytics } from '../playerAnalytics.js'
+import { asTracksShow } from '../tracksCard.js'
+import { tracksEmbed } from './tracksView.js'
 import { buildWarTable } from '../warTable.js'
 import { parseTablePlayers, tableEmbed, type TableTeamInput } from './tableView.js'
 import { allTimesEmbed, categoryOf, clock, modeLabel, playerTimeEmbed, teamTimeEmbed, trackLabel, type TimeRow, type TtCategory, type TtMode } from './timeView.js'
@@ -472,10 +475,41 @@ async function showStats(ctx: Ctx, opts: Record<string, unknown>): Promise<Inter
     if (!embed) throw new UserError('loungeNoTables', { name: lounge.name })
     return reply({ embeds: [embed] })
   }
+  // Pistas: tarjeta con las mismas cifras que la web y las mejores / peores pistas (cuántas y cuáles, a elegir)
   const filter = asFilter(opts.type)
-  const rows = selectTimeline(await ctx.store.timeline(subject.profileId), filter)
-  if (rows.length === 0) throw new UserError('noStats', { name: subject.name })
-  return reply({ embeds: [statsEmbed(subject.name, rows, ctx.lang, ctx.siteUrl, filter)] })
+  const analytics = computePlayerAnalytics(await ctx.store.timeline(subject.profileId), filter)
+  if (!analytics) throw new UserError('noStats', { name: subject.name })
+  return reply({
+    embeds: [
+      tracksEmbed(analytics, {
+        profileId: subject.profileId,
+        name: subject.name,
+        filter,
+        count: int(opts.count),
+        show: asTracksShow(opts.show),
+        design: str(opts.design),
+        lang: ctx.lang,
+        siteUrl: ctx.siteUrl,
+        version: String(Math.floor(Date.now() / 60_000)),
+      }),
+    ],
+  })
+}
+
+// --- /register -----------------------------------------------------------------------------------
+/** Dice si la cuenta de Discord ya está unida a una de MKW Hub y, si no, cómo unirla (hay que entrar una vez en la web con Discord) */
+async function register(ctx: Ctx): Promise<InteractionResponse> {
+  const id = discordUserId(ctx.i)
+  const actor = id ? await ctx.store.profileForDiscord(id) : null
+  const name = actor ? await ctx.store.profileName(actor).catch(() => '') : ''
+  const embed: Embed = {
+    title: msg(ctx.lang, 'registerTitle'),
+    description: actor ? msg(ctx.lang, 'registerLinked', { name: name || '?' }) : msg(ctx.lang, 'registerHow', { site: ctx.siteUrl }),
+    url: ctx.siteUrl,
+    color: actor ? 0x2fd07a : 0xffd500,
+  }
+  const button = { type: 1 as const, components: [{ type: 2 as const, style: 5, label: msg(ctx.lang, 'registerButton'), url: ctx.siteUrl }] }
+  return reply({ embeds: [embed], components: [button] }, true)
 }
 
 /** /last: las últimas mesas del Lounge (de su API, no hace falta haberlas apuntado en la web), como tarjeta. Lo de wars y eventos sin verificar llegará con otros parámetros. */
@@ -723,6 +757,7 @@ export async function handleInteraction(i: Interaction, store: BotStore, options
     const name = i.data?.name
     const top = i.data?.options ?? []
     if (name === 'help') return reply({ embeds: [helpEmbed(ctx.lang, ctx.siteUrl)] })
+    if (name === 'register') return await register(ctx)
     if (name === 'stats') return await showStats(ctx, optionsOf(top))
     if (name === 'last') return await showLast(ctx, optionsOf(top))
     if (name === 'track') return await showTrack(ctx, optionsOf(top))

@@ -1,8 +1,8 @@
 import type { EventKind } from './events'
-import { sortTimeline, streakOf, type Streak, type TimedResult } from './form'
-import { POINTS } from './scoring'
-import { mean, median, pct, PHASES, phaseOf, RACES_PER_WAR, rolling, round2, shrink, stdDev, sum, type Phase } from './statMath'
-import { matchesFilter, type StatsFilter } from './stats'
+import { sortTimeline, streakOf, type Streak, type TimedResult } from './form.js'
+import { POINTS } from './scoring.js'
+import { mean, median, pct, PHASES, phaseOf, RACES_PER_WAR, rolling, round2, shrink, stdDev, sum, type Phase } from './statMath.js'
+import { matchesFilter, type StatsFilter } from './stats.js'
 
 /** Rendimiento de un conjunto de carreras */
 export type PerfLine = { races: number; avgPos: number; avgPoints: number }

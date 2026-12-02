@@ -128,6 +128,11 @@ export const COMMANDS = [
   },
   {
     ...base,
+    name: 'register',
+    ...d('Connect your Discord to your MKW Hub account to record events and times', 'Conecta tu Discord con tu cuenta de MKW Hub para apuntar eventos y tiempos'),
+  },
+  {
+    ...base,
     name: 'event',
     ...d('MKW Hub events (war or lounge) in this channel', 'Eventos de MKW Hub (war o lounge) en este canal'),
     options: [
@@ -266,6 +271,23 @@ export const COMMANDS = [
         choices: DESIGN_CHOICES,
       },
       typeOption,
+      {
+        name: 'count',
+        ...d('Tracks: how many best and worst tracks to show (default 4)', 'Pistas: cuántas mejores y peores enseñar (por defecto 4)'),
+        type: 4,
+        min_value: 1,
+        max_value: 15,
+      },
+      {
+        name: 'show',
+        ...d('Tracks: best, worst or both (default both)', 'Pistas: las mejores, las peores o las dos (por defecto las dos)'),
+        type: 3,
+        choices: [
+          { name: 'Best and worst', value: 'both', name_localizations: { 'es-ES': 'Mejores y peores', 'es-419': 'Mejores y peores' } },
+          { name: 'Best', value: 'best', name_localizations: { 'es-ES': 'Mejores', 'es-419': 'Mejores' } },
+          { name: 'Worst', value: 'worst', name_localizations: { 'es-ES': 'Peores', 'es-419': 'Peores' } },
+        ],
+      },
     ],
   },
   {
