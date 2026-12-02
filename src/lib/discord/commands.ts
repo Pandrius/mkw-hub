@@ -314,45 +314,6 @@ export const COMMANDS = [
       'Make a war table from both teams and each player’s points (sorted automatically)',
       'Crea la tabla de una war con los dos equipos y los puntos de cada jugador (se ordena sola)',
     ),
-    options: [
-      {
-        name: 'team',
-        ...d('First team: pick one or type any name or tag', 'Primer equipo: elige uno o escribe cualquier nombre o tag'),
-        type: 3,
-        autocomplete: true,
-        max_length: 60,
-      },
-      {
-        name: 'opponent',
-        ...d('Opponent team: pick one or type any name or tag', 'Equipo rival: elige uno o escribe cualquier nombre o tag'),
-        type: 3,
-        autocomplete: true,
-        max_length: 60,
-      },
-      {
-        name: 'players',
-        ...d('"name points" comma-separated (6+6). Empty = opens a template', '«nombre puntos» separados por comas (6+6). Vacío = se abre una plantilla'),
-        type: 3,
-        max_length: 600,
-      },
-      {
-        name: 'title',
-        ...d('Title of the table (default: WAR)', 'Título de la tabla (por defecto, WAR)'),
-        type: 3,
-        max_length: 60,
-      },
-      {
-        name: 'background',
-        ...d('Background image of the table (optional)', 'Imagen de fondo de la tabla (opcional)'),
-        type: 11,
-      },
-      {
-        name: 'design',
-        ...d('Table design (default: Official)', 'Diseño de la tabla (por defecto, Oficial)'),
-        type: 3,
-        choices: DESIGN_CHOICES,
-      },
-    ],
   },
   {
     ...base,

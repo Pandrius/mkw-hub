@@ -2,7 +2,7 @@ import { buildTable, encodeWar, isPointsExpression, MAX_SHARE_LENGTH, newPlayerI
 import { isAllowedLogoUrl } from '../logoProxy.js'
 import { PRESET_IDS } from '../warDesign.js'
 import type { BotLang } from './messages.js'
-import { isParseError, type ParseError } from './parse.js'
+import type { ParseError } from './parse.js'
 import type { Embed } from './types.js'
 
 /** /table: tabla de una war a partir de los jugadores y sus puntos (lógica pura, sin Discord ni base de datos). */
@@ -34,22 +34,19 @@ export function parseTablePlayers(input: string | undefined): TablePlayerInput[]
   return out
 }
 
-/** Plantilla de la caja de un equipo en la ventana de /table: primera línea el nombre del equipo y debajo 6 líneas con huecos para el nombre y los puntos */
-export function teamTemplate(lang: BotLang, n: 1 | 2): string {
-  const rows = Array.from({ length: 6 }, (_, i) => (lang === 'es' ? `Jugador ${i + 1} Puntos` : `Player ${i + 1} Points`))
-  return [lang === 'es' ? `Equipo ${n}` : `Team ${n}`, ...rows].join('\n')
-}
-
-/** Línea de la plantilla que no se ha tocado */
-const UNTOUCHED = /^(player|jugador)\s*\d+\s+(points|puntos)$/i
-const UNTOUCHED_TEAM = /^(team|equipo)\s*\d$/i
-
-/** La caja de un equipo rellena: la primera línea es el nombre y el resto los jugadores con sus puntos; las líneas vacías o sin tocar se ignoran */
-export function parseTeamBox(input: string | undefined): { name: string; players: TablePlayerInput[] } | ParseError {
-  const [first = '', ...rest] = (input ?? '').split('\n').map((l) => l.trim())
-  const players = parseTablePlayers(rest.filter((l) => l && !UNTOUCHED.test(l)).join('\n'))
-  if (isParseError(players)) return players
-  return { name: UNTOUCHED_TEAM.test(first) ? '' : first, players }
+/** Título, diseño y fondo de la tabla, escritos en cualquier orden en una caja: una línea https:// es el fondo, el nombre de un diseño es el diseño y la otra línea es el título */
+export function parseTableExtras(input: string | undefined): { title: string; design: string | undefined; background: string | undefined } {
+  const lines = (input ?? '').split('\n').map((l) => l.trim()).filter(Boolean)
+  let design: string | undefined
+  let background: string | undefined
+  const rest: string[] = []
+  for (const line of lines) {
+    const preset = PRESET_IDS.find((id) => id === line.toLowerCase())
+    if (/^https:\/\/\S+$/i.test(line) && !background) background = line
+    else if (preset && !design) design = preset
+    else rest.push(line)
+  }
+  return { title: (rest[0] ?? '').slice(0, 60), design, background }
 }
 
 export type TableTeamInput = { tag: string; name: string; logoUrl: string | null; players: TablePlayerInput[] }

@@ -28,8 +28,7 @@ import { computePlayerAnalytics } from '../playerAnalytics.js'
 import { parseTracksShow } from '../tracksCard.js'
 import { tracksEmbed } from './tracksView.js'
 import { buildWarTable } from '../warTable.js'
-import { PRESET_IDS } from '../warDesign.js'
-import { parseTablePlayers, parseTeamBox, tableEmbed, teamTemplate, type TableTeamInput } from './tableView.js'
+import { parseTablePlayers, parseTableExtras, tableEmbed, type TableTeamInput } from './tableView.js'
 import { achEmbed, achEntries, achChoices, defaultEntry, findEntry } from './achView.js'
 import { allTimesEmbed, categoryOf, clock, modeLabel, playerTimeEmbed, teamTimeEmbed, trackLabel, type TimeRow, type TtCategory, type TtMode } from './timeView.js'
 import {
@@ -718,18 +717,28 @@ async function resolveTeam(ctx: Ctx, raw: string | undefined): Promise<ResolvedT
   return pick ? fromTeamRef(pick) : { tag: text.slice(0, 12), name: '', logoUrl: null }
 }
 
-async function makeTable(ctx: Ctx, opts: Record<string, unknown>): Promise<InteractionResponse> {
-  // Sin jugadores: se abre una ventana con la plantilla (equipos, 12 líneas «Player N Points» y diseño); lo puesto en el comando (equipos con buscador, título, diseño) ya viene dentro
-  if (!str(opts.players)?.trim()) return await tableModal(ctx, opts)
-  // Una sola lista: los 6 primeros son del primer equipo y los siguientes (hasta 6) del rival; la tabla los ordena por puntos
-  const everyone = parseTablePlayers(str(opts.players))
-  if (isParseError(everyone)) throw new UserError(everyone.error, everyone.vars)
-  if (everyone.length === 0) throw new UserError('tableNoPlayers')
-
-  // Los dos equipos son obligatorios (Discord ya lo exige; esto cubre un cliente que no lo haga): se elige uno de la web o se escribe cualquiera
-  const [home, away] = await Promise.all([resolveTeam(ctx, str(opts.team)), resolveTeam(ctx, str(opts.opponent))])
-  if (!home || !away) throw new UserError('tableNeedsTeam')
-  return tableReply(ctx, { title: str(opts.title)?.trim() ?? '', design: str(opts.design), background: backgroundOf(ctx, opts), home, away, homePlayers: everyone.slice(0, 6), awayPlayers: everyone.slice(6) })
+/** /table: sin parámetros, siempre abre la ventana con la plantilla; la tabla se genera al enviarla (onTableModal) */
+function makeTable(ctx: Ctx): InteractionResponse {
+  const field = (custom_id: string, label: string, style: 1 | 2, required: boolean, max_length: number, placeholder: string) => ({
+    type: 1 as const,
+    components: [{ type: 4 as const, custom_id, label, style, required, max_length, placeholder }],
+  })
+  // Los ejemplos van de placeholder: salen en gris y desaparecen solos al escribir encima
+  const players = 'Peckmat 85\nBob 70\nCarl 15+12+10\n…'
+  return {
+    type: ResponseType.Modal,
+    data: {
+      custom_id: 'table',
+      title: msg(ctx.lang, 'modalTitle'),
+      components: [
+        field('options', msg(ctx.lang, 'modalOptions'), 2, false, 400, msg(ctx.lang, 'modalOptionsHint')),
+        field('home', msg(ctx.lang, 'modalTeam1'), 1, true, 60, 'MKH'),
+        field('homePlayers', msg(ctx.lang, 'modalPlayers1'), 2, false, 1000, players),
+        field('away', msg(ctx.lang, 'modalTeam2'), 1, true, 60, 'ABC'),
+        field('awayPlayers', msg(ctx.lang, 'modalPlayers2'), 2, false, 1000, players),
+      ],
+    },
+  }
 }
 
 type TableParts = {
@@ -751,69 +760,17 @@ function tableReply(ctx: Ctx, t: TableParts): InteractionResponse {
   return reply({ embeds: [embed], components })
 }
 
-/** Ventana emergente de /table: título, los dos equipos (nombre y jugadores con puntos), diseño y fondo, todo en un solo paso. Lo que se haya puesto en el comando ya viene rellenado; los equipos elegidos de la web viajan en el custom_id */
-async function tableModal(ctx: Ctx, opts: Record<string, unknown>): Promise<InteractionResponse> {
-  const [home, away] = await Promise.all([resolveTeam(ctx, str(opts.team)), resolveTeam(ctx, str(opts.opponent))])
-  const idOf = (raw: unknown) => /^team:(\d+)$/.exec(str(raw)?.trim() ?? '')?.[1] ?? ''
-  const design = PRESET_IDS.find((id) => id === str(opts.design)) ?? ''
-  // Con el equipo ya elegido, su tag sustituye a la primera línea de la plantilla
-  const box = (n: 1 | 2, team: ResolvedTeam | null) => {
-    const lines = teamTemplate(ctx.lang, n).split('\n')
-    if (team) lines[0] = team.tag
-    return lines.join('\n')
-  }
-  const field = (custom_id: string, label: string, style: 1 | 2, value: string, required: boolean, max_length: number, placeholder?: string) => ({
-    type: 1 as const,
-    components: [{ type: 4 as const, custom_id, label, style, required, max_length, ...(value ? { value } : {}), ...(placeholder ? { placeholder } : {}) }],
-  })
-  return {
-    type: ResponseType.Modal,
-    data: {
-      custom_id: `table:${idOf(opts.team)}:${idOf(opts.opponent)}`,
-      title: msg(ctx.lang, 'modalTitle'),
-      components: [
-        field('title', msg(ctx.lang, 'modalTitleField'), 1, str(opts.title)?.trim() ?? '', false, 60, 'WAR'),
-        field('home', msg(ctx.lang, 'modalTeam1'), 2, box(1, home), true, 1000),
-        field('away', msg(ctx.lang, 'modalTeam2'), 2, box(2, away), true, 1000),
-        field('design', msg(ctx.lang, 'modalDesign'), 1, design, false, 20, PRESET_IDS.join(', ')),
-        field('background', msg(ctx.lang, 'modalBackground'), 1, backgroundOf(ctx, opts) ?? '', false, 800, 'https://…'),
-      ],
-    },
-  }
-}
-
-/** Fondo de la tabla: la imagen adjuntada al comando (opción background) */
-function backgroundOf(ctx: Ctx, opts: Record<string, unknown>): string | undefined {
-  const id = str(opts.background)
-  return id ? ctx.i.data?.resolved?.attachments?.[id]?.url : undefined
-}
-
-/** Ventana de /table enviada: monta la tabla con lo escrito */
+/** Ventana de /table enviada: busca cada equipo en la web (para su tag y su logo) y monta la tabla con lo escrito */
 async function onTableModal(ctx: Ctx): Promise<InteractionResponse> {
-  const [, homeId, awayId] = (ctx.i.data?.custom_id ?? '').split(':')
   const values = new Map((ctx.i.data?.components ?? []).flatMap((r) => r.components ?? []).map((c) => [c.custom_id, c.value ?? '']))
-  const homeBox = parseTeamBox(values.get('home'))
-  if (isParseError(homeBox)) throw new UserError(homeBox.error, homeBox.vars)
-  const awayBox = parseTeamBox(values.get('away'))
-  if (isParseError(awayBox)) throw new UserError(awayBox.error, awayBox.vars)
-  // Si el equipo sigue siendo el que se eligió en el buscador se usa ese (con su logo); si lo han cambiado, se busca por lo escrito
-  const team = async (text: string, id: string) => {
-    const picked = id ? await ctx.store.teamById(Number(id)) : null
-    return picked && text && normalize(text) === normalize(picked.tag) ? fromTeamRef(picked) : await resolveTeam(ctx, text)
-  }
-  const [home, away] = await Promise.all([team(homeBox.name, homeId), team(awayBox.name, awayId)])
+  const homePlayers = parseTablePlayers(values.get('homePlayers'))
+  if (isParseError(homePlayers)) throw new UserError(homePlayers.error, homePlayers.vars)
+  const awayPlayers = parseTablePlayers(values.get('awayPlayers'))
+  if (isParseError(awayPlayers)) throw new UserError(awayPlayers.error, awayPlayers.vars)
+  const [home, away] = await Promise.all([resolveTeam(ctx, values.get('home')), resolveTeam(ctx, values.get('away'))])
   if (!home || !away) throw new UserError('tableNeedsTeam')
-  if (homeBox.players.length + awayBox.players.length === 0) throw new UserError('tableNoPlayers')
-  const design = normalize(values.get('design') ?? '')
-  return tableReply(ctx, {
-    title: values.get('title')?.trim() ?? '',
-    design: PRESET_IDS.find((id) => id === design),
-    background: values.get('background')?.trim() || undefined,
-    home,
-    away,
-    homePlayers: homeBox.players,
-    awayPlayers: awayBox.players,
-  })
+  if (homePlayers.length + awayPlayers.length === 0) throw new UserError('tableNoPlayers')
+  return tableReply(ctx, { ...parseTableExtras(values.get('options')), home, away, homePlayers, awayPlayers })
 }
 
 // --- Autocompletado -----------------------------------------------------------------------------
@@ -822,7 +779,6 @@ async function autocomplete(ctx: Ctx): Promise<InteractionResponse> {
   const focused = all.find((o) => o.focused)
   let choices: { name: string; value: string }[] = []
   const teamField =
-    (ctx.i.data?.name === 'table' && (focused?.name === 'team' || focused?.name === 'opponent')) ||
     (ctx.i.data?.name === 'event' && focused?.name === 'opponent') ||
     ((ctx.i.data?.name === 'display_time' || ctx.i.data?.name === 'display_all_times') && focused?.name === 'team')
   if (focused && teamField) {
@@ -888,7 +844,7 @@ export async function handleInteraction(i: Interaction, store: BotStore, options
       case InteractionType.MessageComponent:
         return await onButton(ctx)
       case InteractionType.ModalSubmit:
-        return (ctx.i.data?.custom_id ?? '').startsWith('table:') ? await onTableModal(ctx) : (() => { throw new UserError('unknownCommand') })()
+        return ctx.i.data?.custom_id === 'table' ? await onTableModal(ctx) : (() => { throw new UserError('unknownCommand') })()
       case InteractionType.ApplicationCommand:
         break
       default:
@@ -903,7 +859,7 @@ export async function handleInteraction(i: Interaction, store: BotStore, options
     if (name === 'last') return await showLast(ctx, optionsOf(top))
     if (name === 'track') return await showTrack(ctx, optionsOf(top))
     if (name === 'compare') return await showCompare(ctx, optionsOf(top))
-    if (name === 'table') return await makeTable(ctx, optionsOf(top))
+    if (name === 'table') return makeTable(ctx)
     if (name === 'time') return await setTime(ctx, optionsOf(top))
     if (name === 'show_ach') return await showAch(ctx, optionsOf(top))
     if (name === 'display_time') return await showTime(ctx, optionsOf(top))
