@@ -66,6 +66,16 @@ describe('embeds de estadísticas', () => {
     expect(e.description).toContain('for Ana: 1')
     expect(e.fields?.some((f) => f.name.includes('Ana'))).toBe(true)
   })
+
+  it('la diferencia por pista sale siempre con +, sea de quien sea la lista', () => {
+    const swapped = compareEmbed({ name: 'Bob', rows: B }, { name: 'Ana', rows: A }, 'en', 'https://x.test', 'all')
+    for (const e of [compareEmbed({ name: 'Ana', rows: A }, { name: 'Bob', rows: B }, 'en', 'https://x.test', 'all'), swapped]) {
+      const lists = (e.fields ?? []).filter((f) => f.name.includes('does better'))
+      expect(lists.length).toBeGreaterThan(0)
+      for (const l of lists) expect(l.value).toMatch(/ +d+.d{2}/)
+      expect(JSON.stringify(e.fields)).not.toMatch(/ -d+.d{2}/)
+    }
+  })
 })
 
 type Def = { name: string; description: string; description_localizations?: Record<string, string>; type: number; required?: boolean; options?: Def[] }

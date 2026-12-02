@@ -126,11 +126,15 @@ export function compareEmbed(a: CompareSide, b: CompareSide, lang: BotLang, site
   if (shared.length === 0) {
     fields.push({ name: msg(lang, 'compareTracks'), value: msg(lang, 'compareNoShared', { n: MIN_SHARED_RACES }) })
   } else {
-    const row = (s: SharedTrack) => `${trackLabel(s.trackId).padEnd(6)} ${fixed(s.a.average).padStart(5)} vs ${fixed(s.b.average).padEnd(5)} ${s.diff > 0 ? '+' : ''}${s.diff.toFixed(2)}`
+    // En la lista de cada jugador va primero su media y la diferencia siempre sale con + (lo que le saca al otro), no relativa a uno solo
+    const row = (own: 'a' | 'b') => (s: SharedTrack) => {
+      const other = own === 'a' ? 'b' : 'a'
+      return `${trackLabel(s.trackId).padEnd(6)} ${fixed(s[own].average).padStart(5)} vs ${fixed(s[other].average).padEnd(5)} +${Math.abs(s.diff).toFixed(2)}`
+    }
     const aBetter = shared.filter((s) => s.diff < 0).slice(0, COMPARE_ROWS)
     const bBetter = shared.filter((s) => s.diff > 0).reverse().slice(0, COMPARE_ROWS)
-    if (aBetter.length > 0) fields.push({ name: msg(lang, 'compareAhead', { name: a.name }), value: code(aBetter.map(row)) })
-    if (bBetter.length > 0) fields.push({ name: msg(lang, 'compareAhead', { name: b.name }), value: code(bBetter.map(row)) })
+    if (aBetter.length > 0) fields.push({ name: msg(lang, 'compareAhead', { name: a.name }), value: code(aBetter.map(row('a'))) })
+    if (bBetter.length > 0) fields.push({ name: msg(lang, 'compareAhead', { name: b.name }), value: code(bBetter.map(row('b'))) })
   }
   const aWins = shared.filter((s) => s.diff < 0).length
   const bWins = shared.filter((s) => s.diff > 0).length
