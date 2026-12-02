@@ -342,6 +342,11 @@ export const COMMANDS = [
         max_length: 60,
       },
       {
+        name: 'background',
+        ...d('Background image of the table (optional)', 'Imagen de fondo de la tabla (opcional)'),
+        type: 11,
+      },
+      {
         name: 'design',
         ...d('Table design (default: Official)', 'Diseño de la tabla (por defecto, Oficial)'),
         type: 3,
@@ -354,11 +359,6 @@ export const COMMANDS = [
     name: 'delete',
     ...d('Delete a race or the whole event of this channel (asks for confirmation)', 'Borra una carrera o todo el evento de este canal (pide confirmación)'),
     options: [
-      {
-        name: 'background',
-        ...d('Background image of the table (optional)', 'Imagen de fondo de la tabla (opcional)'),
-        type: 11,
-      },
       {
         type: 1,
         name: 'race',
