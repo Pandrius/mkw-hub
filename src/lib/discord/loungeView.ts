@@ -75,7 +75,6 @@ export function lastCardLabels(lang: BotLang, summary: Pick<LastSummary, 'events
     subtitle: msg(lang, 'cardLoungeSubtitle'),
     shown: msg(lang, 'cardShown', { n: summary.events.length, total: summary.total }),
     history: msg(lang, 'cardHistoryLast', { n: summary.events.length }),
-    axis: msg(lang, 'cardEventsAxis'),
     recent: msg(lang, 'cardRecent', { n: Math.min(RECENT_ROWS, summary.events.length) }),
     date: msg(lang, 'colDate'),
     tier: msg(lang, 'colTier'),

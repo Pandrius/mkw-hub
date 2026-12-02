@@ -83,7 +83,6 @@ export type LastCardLabels = {
   /** Título de la gráfica: «MMR over the last 20 events» */
   history: string
   /** Nombre del eje X */
-  axis: string
   /** Título de la tabla: «Last 5 events» */
   recent: string
   date: string
@@ -132,7 +131,6 @@ export function drawLastCard(summary: LastSummary, labels: LastCardLabels, desig
     const values = [...events].reverse().map((e) => e.newMmr)
     panel(env, x0, y, innerW, CHART_H)
     panelTitle(env, labels.history, x0 + 22, y + 32)
-    text(env, labels.axis, x0 + innerW - 22, y + 32, `600 16px ${SANS}`, C.muted, 'right')
     lineChart(env, x0 + 12, y + 44, innerW - 24, CHART_H - 52, values, {
       numberedX: true,
       markPeak: String(Math.max(...values)),

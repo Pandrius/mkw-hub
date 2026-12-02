@@ -480,3 +480,40 @@ export async function fillPartnerMmrs(admin: SupabaseClient, profileId: string, 
   }
   return filled
 }
+
+/** Edad máxima de los datos del Lounge antes de que el bot los vuelva a descargar al pedir una tarjeta */
+export const LOUNGE_BOT_MAX_AGE_MS = 30 * 60_000
+
+/**
+ * Refresca los datos del Lounge de un jugador si llevan más de `maxAgeMs` sin sincronizarse (lo usa el bot al dibujar /stats y /last).
+ * Nunca lanza: si el Lounge falla o tarda más de `budgetMs`, se dibuja con lo que ya hay guardado.
+ */
+export async function refreshLoungeIfStale(
+  admin: SupabaseClient,
+  profileId: string,
+  opts: { maxAgeMs?: number; budgetMs?: number } = {},
+): Promise<boolean> {
+  const { maxAgeMs = LOUNGE_BOT_MAX_AGE_MS, budgetMs = 12_000 } = opts
+  try {
+    const { data: current } = await admin.from('lounge_players').select('synced_at').eq('profile_id', profileId).maybeSingle()
+    const syncedAt = current?.synced_at ? Date.parse(current.synced_at as string) : 0
+    if (Date.now() - syncedAt < maxAgeMs) return false
+    const { data: auth } = await admin.auth.admin.getUserById(profileId)
+    const identity = auth.user?.identities?.find((i) => i.provider === 'discord')
+    const discordId = (identity?.identity_data?.provider_id as string | undefined) || (identity?.identity_data?.sub as string | undefined)
+    if (!discordId) return false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const timeout = new Promise<'timeout'>((resolve) => {
+      timer = setTimeout(() => resolve('timeout'), budgetMs)
+    })
+    try {
+      const r = await Promise.race([syncLounge(admin, profileId, discordId), timeout])
+      return r !== 'timeout'
+    } finally {
+      clearTimeout(timer)
+    }
+  } catch (err) {
+    console.error('refresh lounge', err)
+    return false
+  }
+}

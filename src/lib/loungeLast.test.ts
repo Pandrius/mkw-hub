@@ -101,7 +101,7 @@ describe('eje X de la gráfica', () => {
 
 describe('tarjeta de las últimas mesas', () => {
   const labels: LastCardLabels = {
-    title: 'Last events', subtitle: 'Lounge tables', shown: '', history: 'MMR over the last events', axis: 'X axis: event number', recent: 'Last 5 events',
+    title: 'Last events', subtitle: 'Lounge tables', shown: '', history: 'MMR over the last events', recent: 'Last 5 events',
     date: 'Date', tier: 'Tier', mode: 'Mode', score: 'Score', place: 'Place', change: 'MMR ±', mmr: 'MMR', partnersAvg: 'P.avg',
   }
   const render = async (n: number, preset = 'official') => {
