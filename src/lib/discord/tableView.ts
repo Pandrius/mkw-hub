@@ -34,27 +34,23 @@ export function parseTablePlayers(input: string | undefined): TablePlayerInput[]
   return out
 }
 
-/** Plantilla de la ventana de /table: una línea por jugador (1-6 primer equipo, 7-12 rival) con huecos para el nombre y los puntos */
-export function tableTemplate(lang: BotLang): string {
-  return Array.from({ length: MAX_TABLE_PLAYERS }, (_, i) => (lang === 'es' ? `Jugador ${i + 1} Puntos` : `Player ${i + 1} Points`)).join('\n')
+/** Plantilla de la caja de un equipo en la ventana de /table: primera línea el nombre del equipo y debajo 6 líneas con huecos para el nombre y los puntos */
+export function teamTemplate(lang: BotLang, n: 1 | 2): string {
+  const rows = Array.from({ length: 6 }, (_, i) => (lang === 'es' ? `Jugador ${i + 1} Puntos` : `Player ${i + 1} Points`))
+  return [lang === 'es' ? `Equipo ${n}` : `Team ${n}`, ...rows].join('\n')
 }
 
 /** Línea de la plantilla que no se ha tocado */
 const UNTOUCHED = /^(player|jugador)\s*\d+\s+(points|puntos)$/i
+const UNTOUCHED_TEAM = /^(team|equipo)\s*\d$/i
 
-/** La plantilla rellena: las líneas 1-6 son del primer equipo y las 7-12 del rival; las vacías o sin tocar se ignoran */
-export function parseTemplate(input: string | undefined): { home: TablePlayerInput[]; away: TablePlayerInput[] } | ParseError {
-  const lines = (input ?? '').split('\n').map((l) => l.trim())
-  const half = (from: number, to: number) => parseTablePlayers(lines.slice(from, to).filter((l) => l && !UNTOUCHED.test(l)).join('\n'))
-  // Más de 12 líneas con texto: probablemente se han pegado más jugadores de los que caben
-  if (lines.slice(MAX_TABLE_PLAYERS).some(Boolean)) return { error: 'tableTooMany', vars: { n: MAX_TABLE_PLAYERS } }
-  const home = half(0, 6)
-  if (isParseError(home)) return home
-  const away = half(6, 12)
-  if (isParseError(away)) return away
-  return { home, away }
+/** La caja de un equipo rellena: la primera línea es el nombre y el resto los jugadores con sus puntos; las líneas vacías o sin tocar se ignoran */
+export function parseTeamBox(input: string | undefined): { name: string; players: TablePlayerInput[] } | ParseError {
+  const [first = '', ...rest] = (input ?? '').split('\n').map((l) => l.trim())
+  const players = parseTablePlayers(rest.filter((l) => l && !UNTOUCHED.test(l)).join('\n'))
+  if (isParseError(players)) return players
+  return { name: UNTOUCHED_TEAM.test(first) ? '' : first, players }
 }
-
 
 export type TableTeamInput = { tag: string; name: string; logoUrl: string | null; players: TablePlayerInput[] }
 
@@ -69,7 +65,10 @@ const label = (t: TableTeamInput) => (t.name && t.name.toLowerCase() !== t.tag.t
 /** Parámetro de la URL de la imagen con el logo de MKC de un equipo (api/table lo descarga y lo dibuja); vacío si no hay o no es de MKC */
 const logoParam = (name: 'lh' | 'la', url: string | null) => (url && isAllowedLogoUrl(url) ? `&${name}=${encodeURIComponent(url)}` : '')
 
-export type TableRequest = { title: string; home: TableTeamInput; away: TableTeamInput; /** Id de un diseño de la web (PRESETS); por defecto, el oficial */ design?: string }
+/** Parámetro de la URL de la imagen con el fondo (la descarga api/table); vacío si no es una URL https razonable */
+const backgroundParam = (url: string | undefined) => (url && url.length <= 800 && /^https:\/\//.test(url) ? `&bg=${encodeURIComponent(url)}` : '')
+
+export type TableRequest = { title: string; home: TableTeamInput; away: TableTeamInput; /** Id de un diseño de la web (PRESETS); por defecto, el oficial */ design?: string; /** Imagen de fondo (https) */ background?: string }
 
 /** Embed con la imagen de la tabla (la misma de los enlaces /t) y el enlace al editor de la web */
 export function tableEmbed(req: TableRequest, lang: BotLang, siteUrl: string): Embed | ParseError {
@@ -81,7 +80,7 @@ export function tableEmbed(req: TableRequest, lang: BotLang, siteUrl: string): E
   const data = buildTable(war)
 
   const diff = data.diff
-  const image = `${siteUrl}/api/table?d=${d}&design=${design}&lang=${lang}${logoParam('lh', req.home.logoUrl)}${logoParam('la', req.away.logoUrl)}`
+  const image = `${siteUrl}/api/table?d=${d}&design=${design}&lang=${lang}${logoParam('lh', req.home.logoUrl)}${logoParam('la', req.away.logoUrl)}${backgroundParam(req.background)}`
   const link = `${siteUrl}/t?d=${d}`
   return {
     title: data.title || `${data.home.tag} vs ${data.away.tag}`,

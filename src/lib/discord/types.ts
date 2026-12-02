@@ -55,7 +55,7 @@ export type Interaction = {
     /** Botones (MESSAGE_COMPONENT) */
     custom_id?: string
     /** Datos de los usuarios mencionados en las opciones de tipo usuario */
-    resolved?: { users?: Record<string, DiscordUser> }
+    resolved?: { users?: Record<string, DiscordUser>; attachments?: Record<string, { url: string; content_type?: string }> }
     /** Ventana emergente enviada (MODAL_SUBMIT): un campo de texto por fila */
     components?: { components?: { custom_id: string; value?: string }[] }[]
   }

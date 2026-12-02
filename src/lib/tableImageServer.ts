@@ -54,12 +54,34 @@ export async function fetchLogo(url: string | null | undefined, timeoutMs = 2500
   }
 }
 
+/** Hosts que no se descargan nunca: la propia máquina o redes internas */
+const PRIVATE_HOST = /^(localhost|.*\.(local|internal|localhost))$|^\[|^\d{1,3}(\.\d{1,3}){3}$/i
+const MAX_PHOTO_BYTES = 6_000_000
+
+/** Foto de fondo descargada de una URL https pública (la de un adjunto de Discord, por ejemplo); null si no es una imagen válida o no llega a tiempo */
+export async function fetchPhoto(url: string | null | undefined, timeoutMs = 4000): Promise<LogoImage | null> {
+  if (!url || url.length > 800) return null
+  try {
+    const u = new URL(url)
+    if (u.protocol !== 'https:' || u.username || u.password || PRIVATE_HOST.test(u.hostname)) return null
+    const res = await fetch(u, { redirect: 'error', signal: AbortSignal.timeout(timeoutMs) })
+    if (!res.ok) return null
+    const bytes = new Uint8Array(await res.arrayBuffer())
+    if (bytes.length === 0 || bytes.length > MAX_PHOTO_BYTES || !sniffImageMime(bytes)) return null
+    return (await loadImage(Buffer.from(bytes))) as unknown as LogoImage
+  } catch {
+    return null
+  }
+}
+
 export type TableImageRequest = {
   data: TableData
   design: WarDesign
   labels: TableLabels
   /** URLs de los logos de MKC de cada equipo (los que no sean de MKC se ignoran) */
   logoUrls: { home?: string | null; away?: string | null }
+  /** Foto de fondo opcional (URL https) */
+  photoUrl?: string | null
   readFont: FontReader
 }
 
@@ -73,9 +95,9 @@ export async function renderCanvasPng(readFont: FontReader, draw: () => HTMLCanv
 
 /** PNG de la tabla */
 export async function renderTablePng(req: TableImageRequest): Promise<Buffer> {
-  const [home, away] = await Promise.all([fetchLogo(req.logoUrls.home), fetchLogo(req.logoUrls.away)])
+  const [home, away, photo] = await Promise.all([fetchLogo(req.logoUrls.home), fetchLogo(req.logoUrls.away), fetchPhoto(req.photoUrl)])
   const logos: TableLogos = { home, away }
-  const png = await renderCanvasPng(req.readFont, () => drawTable(req.data, req.design, null, req.labels, logos))
+  const png = await renderCanvasPng(req.readFont, () => drawTable(req.data, req.design, photo as unknown as HTMLImageElement | null, req.labels, logos))
   if (!png) throw new Error('empty table image')
   return png
 }

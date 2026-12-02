@@ -3,6 +3,7 @@
  *   /api/table?d=<tabla codificada>[&design=official][&lang=es|en|fr][&lh=<logo del equipo 1>][&la=<logo del equipo 2>]
  *     Una tabla de war (la misma de /tablas). `d` es el mismo código de los enlaces /t. Los logos solo se aceptan si son de
  *     mkcentral.com (como en api/logo). Solo dibuja lo que viene en la URL: no lee ni escribe nada en la base de datos.
+ *     `bg=<url https>` (opcional): imagen de fondo de la tabla, descargada por el servidor.
  *   /api/table?kind=lounge&p=<perfil>[&season=N][&design=…][&lang=…][&v=…]
  *     La tarjeta de estadísticas del Lounge de un jugador (ver statsCardResponse.ts). Comparte función con las tablas porque el plan
  *     Hobby de Vercel solo admite 12 funciones.
@@ -46,6 +47,7 @@ export async function GET(request: Request): Promise<Response> {
       design,
       labels: { player: dict['event.player'], points: dict['event.points'], war: 'WAR', place: (n) => ordinal(n, lang as OrdinalLang) },
       logoUrls: { home: url.searchParams.get('lh'), away: url.searchParams.get('la') },
+      photoUrl: url.searchParams.get('bg'),
       readFont: fontReader(url.origin),
     })
     return new Response(new Uint8Array(png), {
