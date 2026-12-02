@@ -5,7 +5,7 @@ import { TRACKS } from '../data/tracks'
 import type { TimedResult } from './form'
 import { computePlayerAnalytics } from './playerAnalytics'
 import { renderCanvasPng, type FontReader } from './tableImageServer'
-import { asTracksShow, drawTracksCard, pickKeyTracks, type TracksCardLabels } from './tracksCard'
+import { drawTracksCard, MAX_TRACK_COUNT, parseTracksShow, pickKeyTracks, pickRange, rankTracks, showParam, type TracksCardLabels, type TracksShow } from './tracksCard'
 import { parseDesign } from './warDesign'
 
 const FONTS = path.resolve(__dirname, '../../public/fonts')
@@ -16,7 +16,7 @@ const readFont: FontReader = async (file) => {
 
 const labels: TracksCardLabels = {
   title: 'Track stats', scope: 'All events', perWar: 'Pts / war', avgPos: 'Avg position', top6: 'Top 6', consistency: 'Consistency',
-  strongest: 'Strongest tracks', weakest: 'Weakest tracks', noKeyTracks: 'Not enough races yet', races: 'races', events: 'events', median: 'median',
+  strongest: 'Strongest tracks', weakest: 'Weakest tracks', range: 'Tracks #{from}–#{to}', noKeyTracks: 'Not enough races yet', races: 'races', events: 'events', median: 'median',
   win: 'wins', podium: 'podium', ptsRace: 'pts/race', vsAvg: 'vs your avg',
 }
 
@@ -62,14 +62,35 @@ describe('pickKeyTracks', () => {
     expect(pickKeyTracks(one.tracks, 4)).toEqual({ strongest: [], weakest: [] })
   })
 
-  it('show: cualquier valor raro es "both"', () => {
-    expect(['best', 'worst', 'both', 'x', undefined, 3].map(asTracksShow)).toEqual(['best', 'worst', 'both', 'both', 'both', 'both'])
+  it('show: best, worst, both o un rango de hasta 24 pistas; lo demás no vale', () => {
+    expect(['best', 'WORST', 'both', '', undefined].map(parseTracksShow)).toEqual([{ mode: 'best' }, { mode: 'worst' }, { mode: 'both' }, { mode: 'both' }, { mode: 'both' }])
+    expect(parseTracksShow('8-16')).toEqual({ mode: 'range', from: 8, to: 16 })
+    expect(parseTracksShow(' 1 – 24 ')).toEqual({ mode: 'range', from: 1, to: 24 })
+    expect(parseTracksShow('5-5')).toEqual({ mode: 'range', from: 5, to: 5 })
+    for (const bad of ['1-25', '8-7', '0-5', 'x', '8-', '-5', '3', '2-100']) expect(parseTracksShow(bad), bad).toBeNull()
+    expect(MAX_TRACK_COUNT).toBe(24)
+    expect(['best', '8-16', 'both'].map((s) => showParam(parseTracksShow(s)!))).toEqual(['best', '8-16', 'both'])
+  })
+
+  it('un rango coge esos puestos de la clasificación completa, de mejor a peor', () => {
+    const ranked = rankTracks(a.tracks)
+    expect(ranked).toHaveLength(12)
+    expect(pickRange(a.tracks, 3, 5).map((t) => t.trackId)).toEqual(ranked.slice(2, 5).map((t) => t.trackId))
+    // Más allá de las pistas que hay, solo salen las que existen
+    expect(pickRange(a.tracks, 10, 24)).toHaveLength(3)
+    expect(pickRange(a.tracks, 20, 24)).toEqual([])
+  })
+
+  it('con 24 se piden hasta 24 mejores y 24 peores', () => {
+    expect(pickKeyTracks(a.tracks, 24).strongest.length).toBeLessThanOrEqual(24)
+    expect(pickKeyTracks(a.tracks, 1000).weakest.length).toBeLessThanOrEqual(24)
   })
 })
 
 describe('tarjeta de pistas', () => {
   const a = computePlayerAnalytics(timeline(), 'all')!
-  const render = async (count: number, show: 'both' | 'best' | 'worst', preset = 'official') => {
+  const render = async (count: number, mode: 'both' | 'best' | 'worst' | [number, number], preset = 'official') => {
+    const show: TracksShow = Array.isArray(mode) ? { mode: 'range', from: mode[0], to: mode[1] } : { mode }
     const png = await renderCanvasPng(readFont, () => drawTracksCard(a, labels, parseDesign({ preset, colors: {}, photo: null }), { name: 'ηβ Peckmat', count, show }))
     return { png: png!, width: png!.readUInt32BE(16), height: png!.readUInt32BE(20) }
   }
@@ -86,5 +107,13 @@ describe('tarjeta de pistas', () => {
     expect(four.height).toBeGreaterThan(two.height)
     expect((await render(4, 'best')).width).toBe(2400)
     expect((await render(4, 'worst')).width).toBe(2400)
+  }, 60_000)
+
+  it('un rango se dibuja en un solo panel con los puestos', async () => {
+    const range = await render(4, [3, 8])
+    const both = await render(4, 'both')
+    expect(range.width).toBe(2400)
+    // 6 filas en un panel frente a 4 en cada uno de los dos paneles: más alto
+    expect(range.height).toBeGreaterThan(both.height)
   }, 60_000)
 })

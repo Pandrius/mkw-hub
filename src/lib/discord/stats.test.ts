@@ -132,15 +132,31 @@ describe('comandos de estadísticas', () => {
   })
 
   it('/stats de pistas: tarjeta con el filtro, cuántas y cuáles', async () => {
-    const res = await handleInteraction(call('stats', [opt('mode', 'tracks'), opt('type', 'war'), opt('count', 6, 4), opt('show', 'worst'), opt('design', 'neon')]), store(), SITE)
+    const res = await handleInteraction(call('stats', [opt('mode', 'tracks'), opt('type', 'war'), opt('count', 6, 4), opt('show', '8-16'), opt('design', 'neon')]), store(), SITE)
     expect(res).toMatchObject({ data: { embeds: [{ title: 'Ana · tracks', description: expect.stringContaining('6 races in 2 events') }] } })
     const image = new URL((res as { data: { embeds: { image: { url: string } }[] } }).data.embeds[0].image.url)
     expect(image.origin + image.pathname).toBe('https://x.test/api/table')
-    expect(Object.fromEntries(image.searchParams)).toMatchObject({ kind: 'tracks', p: 'p-a', type: 'war', n: '6', show: 'worst', design: 'neon', lang: 'en' })
+    expect(Object.fromEntries(image.searchParams)).toMatchObject({ kind: 'tracks', p: 'p-a', type: 'war', n: '6', show: '8-16', design: 'neon', lang: 'en' })
     // Por defecto, 4 mejores y 4 peores
     const dflt = await handleInteraction(call('stats', [opt('mode', 'tracks')]), store(), SITE)
     const params = new URL((dflt as { data: { embeds: { image: { url: string } }[] } }).data.embeds[0].image.url).searchParams
     expect([params.get('n'), params.get('show'), params.get('design')]).toEqual(['4', 'both', 'official'])
+  })
+
+  it('/stats de pistas: show con un rango mal escrito o de más de 24 pistas da un error claro', async () => {
+    for (const bad of ['1-25', '9-3', 'top']) {
+      const res = await handleInteraction(call('stats', [opt('mode', 'tracks'), opt('show', bad)]), store(), SITE)
+      expect(res, bad).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining('best, worst or a range like 8-16') } })
+    }
+  })
+
+  it('el buscador de show ofrece best, worst, both y devuelve un rango bien escrito', async () => {
+    const ask = (value: string) =>
+      handleInteraction({ type: InteractionType.Autocomplete, data: { name: 'stats', options: [{ name: 'show', type: 3, value, focused: true }] } }, store(), SITE)
+    const values = async (v: string) => ((await ask(v)) as { data: { choices: { value: string }[] } }).data.choices.map((c) => c.value)
+    expect(await values('')).toEqual(['both', 'best', 'worst'])
+    expect(await values('w')).toEqual(['worst'])
+    expect(await values('8-16')).toEqual(['8-16'])
   })
 
   it('/stats de otra persona y /track', async () => {

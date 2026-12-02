@@ -2,7 +2,7 @@
  * Respuesta HTTP con una tarjeta de estadísticas de un jugador como imagen PNG, para el bot de Discord. La sirve api/table.ts:
  *   /api/table?kind=lounge&p=<id del perfil>[&season=N][&design=official][&lang=es|en][&v=<versión>]   estadísticas del Lounge (/stats)
  *   /api/table?kind=last&p=<id del perfil>[&count=N][&design=…][&lang=…][&v=…]                          últimas mesas del Lounge (/last)
- *   /api/table?kind=tracks&p=<id del perfil>[&type=all|war|lounge|sq][&n=4][&show=both|best|worst][&design=…][&lang=…][&v=…]   pistas (/stats mode:Tracks)
+ *   /api/table?kind=tracks&p=<id del perfil>[&type=all|war|lounge|sq][&n=4][&show=both|best|worst|8-16][&design=…][&lang=…][&v=…]   pistas (/stats mode:Tracks)
  * (en el plan Hobby de Vercel solo caben 12 funciones, así que comparte la de las tablas). Dibuja con el mismo motor y los mismos
  * diseños que las tablas. Lee de la base de datos lo mismo que ya enseña la web; `v` solo sirve para que Discord no reutilice una imagen
  * guardada de antes. Sus imports llevan .js por las funciones de Vercel.
@@ -17,7 +17,7 @@ import { DEFAULT_LAST, drawLastCard } from './loungeLast.js'
 import { fontReader } from './serverFonts.js'
 import { computePlayerAnalytics } from './playerAnalytics.js'
 import { renderCanvasPng } from './tableImageServer.js'
-import { asTracksShow, DEFAULT_TRACK_COUNT, drawTracksCard, MAX_TRACK_COUNT } from './tracksCard.js'
+import { DEFAULT_TRACK_COUNT, parseTracksShow, drawTracksCard, MAX_TRACK_COUNT } from './tracksCard.js'
 import { parseDesign, PRESET_IDS } from './warDesign.js'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -56,7 +56,7 @@ export async function statsCardResponse(url: URL): Promise<Response> {
       if (analytics) {
         const name = await store.profileName(profileId)
         const count = Math.min(MAX_TRACK_COUNT, Math.max(1, intParam(url, 'n') ?? DEFAULT_TRACK_COUNT))
-        const show = asTracksShow(url.searchParams.get('show'))
+        const show = parseTracksShow(url.searchParams.get('show')) ?? { mode: 'both' as const }
         png = await renderCanvasPng(read, () => drawTracksCard(analytics, tracksCardLabels(lang, filter), design, { name, count, show }))
       } else png = null
     } else {

@@ -25,7 +25,7 @@ import { helpEmbed } from './help.js'
 import { finishSummaryEmbed, scoreboardEmbed } from './render.js'
 import { asFilter, compareEmbed, selectTimeline, trackEmbed } from './statsView.js'
 import { computePlayerAnalytics } from '../playerAnalytics.js'
-import { asTracksShow } from '../tracksCard.js'
+import { parseTracksShow } from '../tracksCard.js'
 import { tracksEmbed } from './tracksView.js'
 import { buildWarTable } from '../warTable.js'
 import { parseTablePlayers, tableEmbed, type TableTeamInput } from './tableView.js'
@@ -476,6 +476,8 @@ async function showStats(ctx: Ctx, opts: Record<string, unknown>): Promise<Inter
     return reply({ embeds: [embed] })
   }
   // Pistas: tarjeta con las mismas cifras que la web y las mejores / peores pistas (cuántas y cuáles, a elegir)
+  const show = parseTracksShow(str(opts.show))
+  if (!show) throw new UserError('badShow')
   const filter = asFilter(opts.type)
   const analytics = computePlayerAnalytics(await ctx.store.timeline(subject.profileId), filter)
   if (!analytics) throw new UserError('noStats', { name: subject.name })
@@ -486,7 +488,7 @@ async function showStats(ctx: Ctx, opts: Record<string, unknown>): Promise<Inter
         name: subject.name,
         filter,
         count: int(opts.count),
-        show: asTracksShow(opts.show),
+        show,
         design: str(opts.design),
         lang: ctx.lang,
         siteUrl: ctx.siteUrl,
@@ -715,6 +717,17 @@ async function autocomplete(ctx: Ctx): Promise<InteractionResponse> {
     }
   }
   if (focused?.name === 'track') choices = trackChoices(str(focused.value))
+  if (focused?.name === 'show' && ctx.i.data?.name === 'stats') {
+    const q = (str(focused.value) ?? '').trim().toLowerCase()
+    choices = [
+      { name: 'Best and worst', value: 'both' },
+      { name: 'Best', value: 'best' },
+      { name: 'Worst', value: 'worst' },
+    ].filter((c) => !q || c.value.startsWith(q))
+    // Un rango bien escrito (8-16) se ofrece tal cual
+    const range = parseTracksShow(q)
+    if (range?.mode === 'range') choices = [{ name: `Tracks #${range.from}-#${range.to}`, value: `${range.from}-${range.to}` }]
+  }
   if (focused?.name === 'positions' && (ctx.i.data?.name === 'race' || ctx.i.data?.name === 'fix') && ctx.i.channel_id) {
     try {
       const { active, detail } = await requireEvent(ctx, false)
