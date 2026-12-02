@@ -5,6 +5,7 @@ import type { MessageKey } from '../i18n/es'
 import { useAuth } from '../lib/auth'
 import { teamsOf } from '../lib/compare'
 import { countUnreadNotices } from '../lib/notices'
+import { BOT_INVITE_URL } from '../lib/discordInvite'
 import { listPendingValidations } from '../lib/events'
 import { ROLE_LABEL } from '../lib/roles'
 import { isSearchShortcut } from '../lib/search'
@@ -278,6 +279,17 @@ export default function Layout() {
               <p>{t('footer.line1')}</p>
               <p>{t('footer.line2')}</p>
               <p>{t('footer.wrSource')}</p>
+              <div className="pt-3">
+                <a
+                  href={BOT_INVITE_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-block border-2 border-bg bg-bg px-4 py-2 font-mono text-sm font-bold text-kart-yellow transition-opacity hover:opacity-80"
+                >
+                  {t('footer.inviteBot')} ↗
+                </a>
+                <p className="mt-1.5 text-xs">{t('footer.inviteBotHint')}</p>
+              </div>
             </div>
           </div>
         </div>

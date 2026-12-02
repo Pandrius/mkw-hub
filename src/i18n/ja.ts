@@ -45,6 +45,8 @@ export const ja: Record<MessageKey, string> = {
   'footer.line1': 'MKW Hub · コミュニティによる、コミュニティのための非公式ファンサイトです。',
   'footer.line2': 'マリオカート ワールドは任天堂の商標です。本サイトは任天堂とは無関係で、承認も受けていません。',
   'footer.wrSource': 'ワールドレコード：mkwrs.com と @MKWorldRecords チャンネル。',
+  'footer.inviteBot': 'Discordサーバーにボットを追加',
+  'footer.inviteBotHint': 'King Bob-ombを招待：Discordからウォーや記録の登録、スタッツの確認ができます。',
 
   'common.loading': '読み込み中…',
   'common.save': '保存',

@@ -45,6 +45,8 @@ export const fr: Record<MessageKey, string> = {
   'footer.line1': 'MKW Hub · Site de fans non officiel, fait par et pour la communauté.',
   'footer.line2': 'Mario Kart World est une marque de Nintendo. Ce site n’est ni affilié à Nintendo ni approuvé par elle.',
   'footer.wrSource': 'Records du monde : mkwrs.com et le canal @MKWorldRecords.',
+  'footer.inviteBot': 'Ajouter le bot à ton serveur Discord',
+  'footer.inviteBotHint': 'Invite King Bob-omb : enregistre wars et temps et consulte les stats depuis Discord.',
 
   'common.loading': 'Chargement…',
   'common.save': 'Enregistrer',

@@ -45,6 +45,8 @@ export const en: Record<MessageKey, string> = {
   'footer.line1': 'MKW Hub · Unofficial fan site made by and for the community.',
   'footer.line2': 'Mario Kart World is a trademark of Nintendo. This site is not affiliated with or endorsed by Nintendo.',
   'footer.wrSource': 'World records: mkwrs.com and the @MKWorldRecords channel.',
+  'footer.inviteBot': 'Add the bot to your Discord server',
+  'footer.inviteBotHint': 'Invite King Bob-omb: record wars and times and check stats from Discord.',
 
   'common.loading': 'Loading…',
   'common.save': 'Save',
