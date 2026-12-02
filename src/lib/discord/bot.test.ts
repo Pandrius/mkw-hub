@@ -400,6 +400,13 @@ describe('/stats', () => {
 })
 
 describe('/table', () => {
+  it('no hace falta estar registrado en la web (999 no tiene perfil)', async () => {
+    const { store } = memoryStore()
+    const res = await handleInteraction(command('table', [opt('team', 'team:10'), opt('opponent', 'abc'), opt('players', 'A 85, B 70')], '999'), store, SITE)
+    expect(res).toMatchObject({ data: { embeds: [{ title: 'MKH vs ABC' }] } })
+    expect((res as { data: { flags?: number } }).data.flags).toBeUndefined()
+  })
+
   it('hace la tabla con el tag y el logo del equipo, y el enlace al editor', async () => {
     const { store } = memoryStore()
     const res = await handleInteraction(
