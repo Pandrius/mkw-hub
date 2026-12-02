@@ -440,14 +440,24 @@ describe('/table', () => {
     const res = await handleInteraction(command('table', [opt('team', 'team:10'), opt('opponent', 'abc'), opt('title', 'Final'), opt('design', 'versus')]), store, SITE)
     const data = (res as { type: number; data: { custom_id: string; components: { components: { custom_id: string; value: string }[] }[] } })
     expect(data.type).toBe(9)
-    expect(data.data.custom_id).toBe('table:versus:10:')
+    expect(data.data.custom_id).toBe('table:10:')
     const input = (id: string) => data.data.components.map((r) => r.components[0]).find((c) => c.custom_id === id)!
     expect(input('home').value).toBe('MKH')
     expect(input('away').value).toBe('ABC')
     expect(input('title').value).toBe('Final')
+    expect(input('design').value).toBe('versus')
     const lines = input('players').value.split('\n')
     expect(lines).toHaveLength(12)
     expect(lines[0]).toBe('Jugador 1 Puntos')
+  })
+
+  it('solo /table abre la plantilla vacía para rellenar equipos, jugadores y diseño', async () => {
+    const { store } = memoryStore()
+    const res = await handleInteraction(command('table', []), store, SITE)
+    const data = res as { type: number; data: { custom_id: string; components: { components: { custom_id: string; value?: string }[] }[] } }
+    expect(data.type).toBe(9)
+    expect(data.data.components.map((r) => r.components[0].custom_id)).toEqual(['home', 'away', 'players', 'design', 'title'])
+    expect(data.data.components[0].components[0].value).toBeUndefined()
   })
 
   it('al enviar la ventana monta la tabla: líneas 1-6 un equipo, 7-12 el rival, las sin tocar se ignoran', async () => {
@@ -458,11 +468,12 @@ describe('/table', () => {
       channel_id: '999',
       member: { user: { id: '111' } },
       data: {
-        custom_id: 'table:versus:10:',
+        custom_id: 'table:10:',
         components: [
           { components: [{ custom_id: 'home', value: 'MKH' }] },
           { components: [{ custom_id: 'away', value: 'abc' }] },
           { components: [{ custom_id: 'title', value: '' }] },
+          { components: [{ custom_id: 'design', value: 'Versus' }] },
           { components: [{ custom_id: 'players', value: players }] },
         ],
       },

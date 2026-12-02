@@ -94,5 +94,5 @@ export type InteractionResponse =
   | { type: typeof ResponseType.AutocompleteResult; data: { choices: { name: string; value: string }[] } }
 
 /** Campo de texto de una ventana emergente (style 1 = una línea, 2 = varias) */
-export type TextInput = { type: 4; custom_id: string; label: string; style: 1 | 2; value?: string; required?: boolean; max_length?: number }
+export type TextInput = { type: 4; custom_id: string; label: string; style: 1 | 2; value?: string; required?: boolean; max_length?: number; placeholder?: string }
 export type ModalData = { custom_id: string; title: string; components: { type: 1; components: TextInput[] }[] }
