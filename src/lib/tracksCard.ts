@@ -14,9 +14,9 @@ import type { WarDesign } from './warDesign.js'
 export type TracksShow = { mode: 'both' | 'best' | 'worst' } | { mode: 'range'; from: number; to: number }
 export const DEFAULT_TRACK_COUNT = 4
 /** Máximo de pistas por lista y de pistas en un rango */
-export const MAX_TRACK_COUNT = 24
+export const MAX_TRACK_COUNT = 10
 
-/** «best», «worst», «both» o un rango «8-16» (máx. 24 pistas); null si no se entiende */
+/** «best», «worst», «both» o un rango «8-16» (máx. 10 pistas); null si no se entiende */
 export function parseTracksShow(raw: string | null | undefined): TracksShow | null {
   const s = (raw ?? '').trim().toLowerCase()
   if (s === '' || s === 'both') return { mode: 'both' }

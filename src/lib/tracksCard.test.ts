@@ -62,13 +62,13 @@ describe('pickKeyTracks', () => {
     expect(pickKeyTracks(one.tracks, 4)).toEqual({ strongest: [], weakest: [] })
   })
 
-  it('show: best, worst, both o un rango de hasta 24 pistas; lo demás no vale', () => {
+  it('show: best, worst, both o un rango de hasta 10 pistas; lo demás no vale', () => {
     expect(['best', 'WORST', 'both', '', undefined].map(parseTracksShow)).toEqual([{ mode: 'best' }, { mode: 'worst' }, { mode: 'both' }, { mode: 'both' }, { mode: 'both' }])
     expect(parseTracksShow('8-16')).toEqual({ mode: 'range', from: 8, to: 16 })
-    expect(parseTracksShow(' 1 – 24 ')).toEqual({ mode: 'range', from: 1, to: 24 })
+    expect(parseTracksShow(' 1 – 10 ')).toEqual({ mode: 'range', from: 1, to: 10 })
     expect(parseTracksShow('5-5')).toEqual({ mode: 'range', from: 5, to: 5 })
-    for (const bad of ['1-25', '8-7', '0-5', 'x', '8-', '-5', '3', '2-100']) expect(parseTracksShow(bad), bad).toBeNull()
-    expect(MAX_TRACK_COUNT).toBe(24)
+    for (const bad of ['1-11', '8-7', '0-5', 'x', '8-', '-5', '3', '2-100']) expect(parseTracksShow(bad), bad).toBeNull()
+    expect(MAX_TRACK_COUNT).toBe(10)
     expect(['best', '8-16', 'both'].map((s) => showParam(parseTracksShow(s)!))).toEqual(['best', '8-16', 'both'])
   })
 
@@ -77,13 +77,13 @@ describe('pickKeyTracks', () => {
     expect(ranked).toHaveLength(12)
     expect(pickRange(a.tracks, 3, 5).map((t) => t.trackId)).toEqual(ranked.slice(2, 5).map((t) => t.trackId))
     // Más allá de las pistas que hay, solo salen las que existen
-    expect(pickRange(a.tracks, 10, 24)).toHaveLength(3)
+    expect(pickRange(a.tracks, 10, 19)).toHaveLength(3)
     expect(pickRange(a.tracks, 20, 24)).toEqual([])
   })
 
-  it('con 24 se piden hasta 24 mejores y 24 peores', () => {
-    expect(pickKeyTracks(a.tracks, 24).strongest.length).toBeLessThanOrEqual(24)
-    expect(pickKeyTracks(a.tracks, 1000).weakest.length).toBeLessThanOrEqual(24)
+  it('con 10 se piden hasta 10 mejores y 10 peores', () => {
+    expect(pickKeyTracks(a.tracks, 24).strongest.length).toBeLessThanOrEqual(10)
+    expect(pickKeyTracks(a.tracks, 1000).weakest.length).toBeLessThanOrEqual(10)
   })
 })
 

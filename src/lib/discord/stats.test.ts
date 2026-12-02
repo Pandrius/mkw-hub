@@ -143,8 +143,8 @@ describe('comandos de estadísticas', () => {
     expect([params.get('n'), params.get('show'), params.get('design')]).toEqual(['4', 'both', 'official'])
   })
 
-  it('/stats de pistas: show con un rango mal escrito o de más de 24 pistas da un error claro', async () => {
-    for (const bad of ['1-25', '9-3', 'top']) {
+  it('/stats de pistas: show con un rango mal escrito o de más de 10 pistas da un error claro', async () => {
+    for (const bad of ['1-11', '9-3', 'top']) {
       const res = await handleInteraction(call('stats', [opt('mode', 'tracks'), opt('show', bad)]), store(), SITE)
       expect(res, bad).toMatchObject({ data: { flags: EPHEMERAL, content: expect.stringContaining('best, worst or a range like 8-16') } })
     }

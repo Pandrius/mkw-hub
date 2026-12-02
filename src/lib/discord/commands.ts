@@ -273,14 +273,14 @@ export const COMMANDS = [
       typeOption,
       {
         name: 'count',
-        ...d('Tracks: how many best and worst tracks to show (default 4, max 24)', 'Pistas: cuántas mejores y peores enseñar (por defecto 4, máx. 24)'),
+        ...d('Tracks: how many best and worst tracks to show (default 4, max 10)', 'Pistas: cuántas mejores y peores enseñar (por defecto 4, máx. 10)'),
         type: 4,
         min_value: 1,
-        max_value: 24,
+        max_value: 10,
       },
       {
         name: 'show',
-        ...d('Tracks: best, worst or a range like 8-16 (max 24 tracks); default both', 'Pistas: best, worst o un rango como 8-16 (máx. 24 pistas); por defecto las dos'),
+        ...d('Tracks: best, worst or a range like 8-16 (max 10 tracks); default both', 'Pistas: best, worst o un rango como 8-16 (máx. 10 pistas); por defecto las dos'),
         type: 3,
         autocomplete: true,
         max_length: 12,
