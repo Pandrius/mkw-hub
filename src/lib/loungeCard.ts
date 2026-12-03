@@ -29,7 +29,19 @@ export function seasonScope(summary: LoungeSummary, requested: number | undefine
 }
 
 /** Cambios del periodo y sus estadísticas; stats es null si no hay ninguna mesa */
-export function loungeStatsFor(summary: LoungeSummary, requested: number | undefined): { season: number | null; changes: LoungeChange[]; stats: LoungeStats | null } {
+export function loungeStatsFor(
+  summary: LoungeSummary,
+  requested: number | undefined,
+  last?: number,
+): { season: number | null; changes: LoungeChange[]; stats: LoungeStats | null } {
+  // /last: solo las últimas `last` mesas de todas las temporadas (y lo que no es mesa, como bonus, desde la más antigua de ellas)
+  if (last !== undefined) {
+    const tables = summary.changes.filter((c) => c.reason === 'Table').sort((a, b) => b.time.localeCompare(a.time) || b.changeId - a.changeId)
+    const picked = tables.slice(0, Math.max(1, last))
+    const since = picked.length ? picked[picked.length - 1].time : ''
+    const changes = summary.changes.filter((c) => (c.reason === 'Table' ? picked.includes(c) : c.time >= since))
+    return { season: null, changes, stats: computeLoungeStats(changes) }
+  }
   const season = seasonScope(summary, requested)
   const changes = season === null ? summary.changes : summary.changes.filter((c) => c.season === season)
   return { season, changes, stats: computeLoungeStats(changes) }
@@ -77,8 +89,8 @@ type Row = { label: string; avg: number | null; partner: PartnerStats | null; ra
 /** Alto de la imagen: depende de las filas de la tabla de medias */
 const cardHeight = (rows: number) => HEADER_H + TILE_H + GAP + CHART_H + GAP + (44 + 40 + rows * ROW_H + 12) + GAP + MINI_H + GAP + 50
 
-export function drawLoungeCard(summary: LoungeSummary, requested: number | undefined, labels: LoungeCardLabels, design: WarDesign): HTMLCanvasElement | null {
-  const { season, changes, stats } = loungeStatsFor(summary, requested)
+export function drawLoungeCard(summary: LoungeSummary, requested: number | undefined, labels: LoungeCardLabels, design: WarDesign, last?: number): HTMLCanvasElement | null {
+  const { season, changes, stats } = loungeStatsFor(summary, requested, last)
   if (!stats) return null
 
   const split = stats.partnerSplit
@@ -102,7 +114,7 @@ export function drawLoungeCard(summary: LoungeSummary, requested: number | undef
 
   cardBackground(env, H)
   const rank =
-    season === summary.season && summary.overallRank !== null
+    (last !== undefined || season === summary.season) && summary.overallRank !== null
       ? `${labels.rank} #${summary.overallRank}${summary.totalPlayers ? ` / ${summary.totalPlayers}` : ''}${summary.rankName ? ` · ${summary.rankName}` : ''}`
       : ''
   cardHeader(env, summary.name, labels.title, labels.season, rank)

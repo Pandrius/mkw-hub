@@ -1,20 +1,12 @@
 /*
- * Últimas mesas del Lounge de un jugador (/last del bot de Discord): una gráfica del MMR de los últimos N eventos (eje X = número de evento,
- * eje Y = MMR, la línea cambia de color con el rango) y debajo los 5 últimos con su tier, puntuación, puesto, cambio de MMR, MMR y media de
- * los compañeros. Salen de la API oficial del Lounge (lo que la web ya guarda en lounge_changes), así que no hace falta haberlas apuntado en
- * la web. Lo de wars y eventos sin verificar llegará con otros parámetros. Lógica pura + el dibujo de la tarjeta (canvasFactory.ts), así que
- * sirve en el servidor. Sus imports llevan .js por las funciones de Vercel.
+ * Últimas mesas del Lounge de un jugador (/last del bot de Discord): cuántas hay y cuáles son, sacadas de la API oficial del Lounge (lo que la
+ * web ya guarda en lounge_changes). La tarjeta que se dibuja es la misma de /stats (loungeCard.ts) calculada solo con esas mesas.
+ * Sus imports llevan .js por las funciones de Vercel.
  */
-import { CARD_PAD, CARD_SCALE, CARD_W, SANS, cardBackground, cardEnv, cardFooter, cardHeader, fitted, lineChart, panel, panelTitle, text, tile } from './cardDraw.js'
-import { makeCanvas } from './canvasFactory.js'
 import { avgPlace, formatOf, type LoungeChange, type LoungeFormat } from './lounge.js'
-import { LOUNGE_RANKS, rankOfMmr } from './loungeRanks.js'
-import type { WarDesign } from './warDesign.js'
 
 /** Mesas por defecto */
 export const DEFAULT_LAST = 5
-/** Filas de la tabla de debajo de la gráfica: los últimos eventos */
-export const RECENT_ROWS = 5
 
 export type LastEvent = {
   changeId: number
@@ -81,133 +73,3 @@ export function buildLastEvents(changes: LoungeChange[], count: number): { event
 
 /** Puesto individual medio de unos eventos ya montados, como si todos fueran FFA */
 export const avgPlaceOf = (events: LastEvent[]): number | null => avgPlace(events.map((e) => ({ place: e.place }) as LoungeChange))
-
-/** Textos de la tarjeta, ya en el idioma elegido */
-export type LastCardLabels = {
-  title: string
-  subtitle: string
-  /** «5 of 23» */
-  shown: string
-  /** Título de la gráfica: «MMR over the last 20 events» */
-  history: string
-  /** Nombre del eje X */
-  /** Título de la tabla: «Last 5 events» */
-  recent: string
-  date: string
-  tier: string
-  mode: string
-  score: string
-  place: string
-  change: string
-  mmr: string
-  partnersAvg: string
-  /** Tarjetas de arriba: récord de MMR, puesto medio (como FFA) y MMR ganado en los eventos enseñados */
-  peak: string
-  avgRank: string
-  net: string
-}
-
-const signed = (n: number) => `${n > 0 ? '+' : ''}${n}`
-const day = (iso: string) => iso.slice(0, 10)
-
-const HEADER_H = 150
-const GAP = 16
-const CHART_H = 300
-const STRIP_H = 104
-const ROW_H = 52
-
-export function drawLastCard(summary: LastSummary, labels: LastCardLabels, design: WarDesign): HTMLCanvasElement {
-  const events = summary.events
-  const recent = events.slice(0, RECENT_ROWS)
-  const hasChart = events.length >= 2
-  const tableH = 44 + 38 + recent.length * ROW_H + 14
-  const H = HEADER_H + STRIP_H + GAP + (hasChart ? CHART_H + GAP : 0) + tableH + GAP + 44
-
-  const canvas = makeCanvas(CARD_W * CARD_SCALE, H * CARD_SCALE)
-  const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('Canvas 2D no disponible')
-  ctx.scale(CARD_SCALE, CARD_SCALE)
-
-  // El acento es el color del rango actual (o el de la última mesa si no hay cuenta)
-  const mmr = summary.mmr ?? events[0]?.newMmr ?? null
-  const env = cardEnv(ctx, design, mmr === null ? undefined : rankOfMmr(mmr).color)
-  const { C, display } = env
-  cardBackground(env, H)
-  cardHeader(env, summary.name, labels.title, labels.subtitle, labels.shown)
-
-  const x0 = CARD_PAD
-  const innerW = CARD_W - CARD_PAD * 2
-  let y = HEADER_H
-
-  // Resumen de los eventos enseñados: récord de MMR, puesto medio (como si todas las mesas fueran FFA) y MMR ganado
-  const stripW = (innerW - GAP * 2) / 3
-  const net = events.reduce((a, e) => a + e.delta, 0)
-  const peak = Math.max(summary.peak ?? 0, ...events.map((e) => e.newMmr))
-  const strip: [string, string, string | undefined][] = [
-    [labels.peak, peak > 0 ? String(peak) : '–', peak > 0 ? rankOfMmr(peak).color : undefined],
-    [labels.avgRank, avgPlaceOf(events)?.toFixed(1) ?? '–', undefined],
-    [labels.net, signed(net), net > 0 ? C.green : net < 0 ? C.red : undefined],
-  ]
-  strip.forEach(([label, value, color], i) => tile(env, x0 + i * (stripW + GAP), y, stripW, STRIP_H, label, value, '', color, true))
-  y += STRIP_H + GAP
-
-  // Gráfica del MMR: el primer punto es el evento más antiguo de los pedidos y el último, el más reciente
-  if (hasChart) {
-    const values = [...events].reverse().map((e) => e.newMmr)
-    panel(env, x0, y, innerW, CHART_H)
-    panelTitle(env, labels.history, x0 + 22, y + 32)
-    lineChart(env, x0 + 12, y + 44, innerW - 24, CHART_H - 52, values, {
-      numberedX: true,
-      markPeak: String(Math.max(...values)),
-      colorAt: (v) => rankOfMmr(v).color,
-      bands: LOUNGE_RANKS.filter((r) => r.min > 0).map((r) => ({ value: r.min, label: r.name, color: r.color })),
-    })
-    y += CHART_H + GAP
-  }
-
-  // Los últimos eventos
-  panel(env, x0, y, innerW, tableH)
-  panelTitle(env, labels.recent, x0 + 22, y + 32)
-  const colDate = x0 + 22
-  const colTier = x0 + 185
-  const colMode = x0 + 300
-  const colScore = x0 + 530
-  const colPlace = x0 + 655
-  const colChange = x0 + 805
-  const colMmr = x0 + 945
-  const colAvg = x0 + 1090
-  const headY = y + 74
-  const head = `800 15px ${display}`
-  text(env, labels.date.toUpperCase(), colDate, headY, head, C.muted)
-  text(env, labels.tier.toUpperCase(), colTier, headY, head, C.muted)
-  text(env, labels.mode.toUpperCase(), colMode, headY, head, C.muted)
-  text(env, labels.score.toUpperCase(), colScore, headY, head, C.muted, 'right')
-  text(env, labels.place.toUpperCase(), colPlace, headY, head, C.muted, 'right')
-  text(env, labels.change.toUpperCase(), colChange, headY, head, C.muted, 'right')
-  text(env, labels.mmr.toUpperCase(), colMmr, headY, head, C.muted, 'right')
-  text(env, labels.partnersAvg.toUpperCase(), colAvg, headY, head, C.muted, 'right')
-  ctx.fillStyle = C.line
-  ctx.fillRect(x0 + 14, y + 84, innerW - 28, 1)
-
-  recent.forEach((ev, i) => {
-    const ry = y + 84 + i * ROW_H
-    if (i > 0) {
-      ctx.fillStyle = C.line
-      ctx.globalAlpha = 0.6
-      ctx.fillRect(x0 + 14, ry, innerW - 28, 1)
-      ctx.globalAlpha = 1
-    }
-    const base = ry + ROW_H / 2 + 9
-    text(env, day(ev.date), colDate, base, `500 20px ${SANS}`, C.muted)
-    fitted(env, ev.tier ?? '–', colTier, base, 100, 700, 22, SANS, C.ink, 'left', 14)
-    fitted(env, ev.mode ?? '–', colMode, base, 150, 700, 22, SANS, C.ink, 'left', 14)
-    text(env, ev.score === null ? '–' : String(ev.score), colScore, base + 2, `800 30px ${display}`, C.ink, 'right')
-    text(env, ev.rank ? `#${ev.rank}` : '–', colPlace, base + 2, `800 28px ${display}`, ev.rank === 1 ? C.accent : C.ink, 'right')
-    text(env, signed(ev.delta), colChange, base + 2, `800 28px ${display}`, ev.delta > 0 ? C.green : ev.delta < 0 ? C.red : C.ink, 'right')
-    text(env, String(ev.newMmr), colMmr, base + 2, `800 28px ${display}`, rankOfMmr(ev.newMmr).color, 'right')
-    text(env, ev.partnerAvg === null ? '–' : ev.partnerAvg.toFixed(1), colAvg, base + 2, `800 28px ${display}`, ev.partnerAvg === null ? C.muted : C.ink, 'right')
-  })
-
-  cardFooter(env, y + tableH + GAP)
-  return canvas
-}

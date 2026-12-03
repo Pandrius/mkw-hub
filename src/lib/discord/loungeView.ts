@@ -1,6 +1,6 @@
 import { loungeStatsFor, type LoungeCardLabels, type LoungeSummary } from '../loungeCard.js'
 import { rankColorInt } from '../loungeRanks.js'
-import { RECENT_ROWS, type LastCardLabels, type LastSummary } from '../loungeLast.js'
+import { type LastSummary } from '../loungeLast.js'
 import { msg, type BotLang } from './messages.js'
 import type { Embed } from './types.js'
 
@@ -14,10 +14,10 @@ const COLOR_LOUNGE = 0x22e07f
 export const DEFAULT_CARD_DESIGN = 'official'
 
 /** Textos de la tarjeta en el idioma elegido; `season` = null para todas las temporadas */
-export function loungeCardLabels(lang: BotLang, season: number | null): LoungeCardLabels {
+export function loungeCardLabels(lang: BotLang, season: number | null, last?: number): LoungeCardLabels {
   return {
     title: msg(lang, 'cardLounge'),
-    season: season === null ? msg(lang, 'loungeAllSeasons') : msg(lang, 'loungeSeason', { season }),
+    season: last !== undefined ? msg(lang, 'scopeLast', { n: last }) : season === null ? msg(lang, 'loungeAllSeasons') : msg(lang, 'loungeSeason', { season }),
     rank: msg(lang, 'loungeRank'),
     mmr: msg(lang, 'loungeMmr'),
     tables: msg(lang, 'loungeTables'),
@@ -71,28 +71,6 @@ export function loungeEmbed(summary: LoungeSummary, o: LoungeEmbedOptions): Embe
 
 // --- /last ---------------------------------------------------------------------------------------
 
-/** Textos de la tarjeta de las últimas mesas del Lounge en el idioma elegido */
-export function lastCardLabels(lang: BotLang, summary: Pick<LastSummary, 'events' | 'total'>): LastCardLabels {
-  return {
-    title: msg(lang, 'cardLast'),
-    subtitle: msg(lang, 'cardLoungeSubtitle'),
-    shown: msg(lang, 'cardShown', { n: summary.events.length, total: summary.total }),
-    history: msg(lang, 'cardHistoryLast', { n: summary.events.length }),
-    recent: msg(lang, 'cardRecent', { n: Math.min(RECENT_ROWS, summary.events.length) }),
-    date: msg(lang, 'colDate'),
-    tier: msg(lang, 'colTier'),
-    mode: msg(lang, 'colMode'),
-    score: msg(lang, 'colScore'),
-    place: msg(lang, 'colPlace'),
-    change: msg(lang, 'colChange'),
-    mmr: msg(lang, 'colMmr'),
-    partnersAvg: msg(lang, 'colPAvg'),
-    peak: msg(lang, 'cardPeak'),
-    avgRank: msg(lang, 'cardRankShort'),
-    net: msg(lang, 'loungeNet'),
-  }
-}
-
 export type LastEmbedOptions = {
   loungeId: number
   count: number
@@ -102,9 +80,9 @@ export type LastEmbedOptions = {
   version: string
 }
 
-/** El mensaje con la tarjeta de las últimas mesas del Lounge */
+/** /last: la misma tarjeta que /stats, calculada solo con las últimas N mesas */
 export function lastEmbed(summary: LastSummary, o: LastEmbedOptions): Embed {
-  const params = new URLSearchParams({ kind: 'last', l: String(o.loungeId), count: String(o.count), design: o.design ?? DEFAULT_CARD_DESIGN, lang: o.lang, v: o.version })
+  const params = new URLSearchParams({ kind: 'lounge', l: String(o.loungeId), last: String(o.count), design: o.design ?? DEFAULT_CARD_DESIGN, lang: o.lang, v: o.version })
   return {
     title: `${summary.name} · ${msg(o.lang, 'cardLast')}`,
     description: msg(o.lang, 'lastDescription', { n: summary.events.length, total: summary.total }),

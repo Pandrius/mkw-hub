@@ -50,6 +50,13 @@ describe('tarjeta del Lounge', () => {
     expect(loungeStatsFor(s, 1).stats).toBeNull()
   })
 
+  it('con `last` solo cuenta las últimas N mesas, de todas las temporadas', () => {
+    const s = summary([change(1, { season: 2 }), change(2), change(3), change(4)])
+    expect(loungeStatsFor(s, undefined, 2).stats?.tables).toBe(2)
+    expect(loungeStatsFor(s, undefined, 2).changes.map((c) => c.changeId).sort()).toEqual([3, 4])
+    expect(loungeStatsFor(s, undefined, 100).stats?.tables).toBe(4)
+  })
+
   it.each(['official', 'asphalt'])('dibuja un PNG de 2400 px de ancho con el diseño %s', async (preset) => {
     const s = summary(Array.from({ length: 12 }, (_, i) => change(i + 1)))
     const png = await renderCanvasPng(readFont, () => drawLoungeCard(s, undefined, labels, parseDesign({ preset, colors: {}, photo: null })))

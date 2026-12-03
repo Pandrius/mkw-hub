@@ -290,7 +290,7 @@ export const COMMANDS = [
   {
     ...base,
     name: 'last',
-    ...d('Your last Lounge events, straight from the Lounge (or another player’s)', 'Tus últimos eventos del Lounge, sacados del propio Lounge (o los de otro jugador)'),
+    ...d('The same stats as /stats, but only over your last N Lounge events (or another player’s)', 'Las mismas estadísticas que /stats, pero solo de tus últimos N eventos del Lounge (o los de otro jugador)'),
     options: [
       {
         name: 'count',

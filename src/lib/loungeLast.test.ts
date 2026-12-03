@@ -1,17 +1,7 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { xAxisTicks } from './cardDraw'
 import type { LoungeChange } from './lounge'
-import { avgPlaceOf, buildLastEvents, drawLastCard, modeOf, type LastCardLabels, type LastSummary } from './loungeLast'
-import { renderCanvasPng, type FontReader } from './tableImageServer'
-import { parseDesign } from './warDesign'
-
-const FONTS = path.resolve(__dirname, '../../public/fonts')
-const readFont: FontReader = async (file) => {
-  const b = fs.readFileSync(path.join(FONTS, file))
-  return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer
-}
+import { avgPlaceOf, buildLastEvents, modeOf } from './loungeLast'
 
 const change = (n: number, over: Partial<LoungeChange> = {}): LoungeChange => ({
   changeId: n,
@@ -104,36 +94,4 @@ describe('eje X de la gráfica', () => {
     // Con huecos mínimos grandes, el último aparece aunque el anterior tenga que ceder
     expect(xAxisTicks(95, 20).at(-1)).toBe(95)
   })
-})
-
-describe('tarjeta de las últimas mesas', () => {
-  const labels: LastCardLabels = {
-    title: 'Last events', subtitle: 'Lounge tables', shown: '', history: 'MMR over the last events', recent: 'Last 5 events',
-    date: 'Date', tier: 'Tier', mode: 'Mode', score: 'Score', place: 'Place', change: 'MMR ±', mmr: 'MMR', partnersAvg: 'P.avg',
-    peak: 'Peak MMR', avgRank: 'Avg rank', net: 'MMR ±',
-  }
-  const render = async (n: number, preset = 'official') => {
-    const { events, total, peak } = buildLastEvents(Array.from({ length: n }, (_, i) => change(i + 1)), n)
-    const summary: LastSummary = { name: 'ηβ Peckmat', mmr: 8002, peak, total, events }
-    const png = await renderCanvasPng(readFont, () => drawLastCard(summary, labels, parseDesign({ preset, colors: {}, photo: null })))
-    return { png: png!, width: png!.readUInt32BE(16), height: png!.readUInt32BE(20) }
-  }
-
-  it.each(['official', 'asphalt'])('dibuja un PNG de 2400 px de ancho con el diseño %s', async (preset) => {
-    const { png, width } = await render(20, preset)
-    expect([...png.subarray(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47])
-    expect(width).toBe(2400)
-  }, 30_000)
-
-  it('el alto no depende de cuántos eventos se pidan: siempre gráfica y los 5 últimos', async () => {
-    const small = await render(6)
-    const huge = await render(320)
-    expect(huge.height).toBe(small.height)
-  }, 60_000)
-
-  it('con un solo evento no hay gráfica (solo la tabla) y es más baja', async () => {
-    const one = await render(1)
-    const many = await render(6)
-    expect(one.height).toBeLessThan(many.height)
-  }, 30_000)
 })

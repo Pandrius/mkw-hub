@@ -696,18 +696,18 @@ describe('/last', () => {
     expect(res).toMatchObject({ data: { embeds: [{ title: 'Peckmat · Last events', description: 'Showing 5 of 9 Lounge events' }] } })
     const image = imageOf(res)
     expect(image.origin + image.pathname).toBe('https://mkw-hub.vercel.app/api/table')
-    expect(Object.fromEntries(image.searchParams)).toMatchObject({ kind: 'last', l: '7', count: '5', design: 'official', lang: 'en' })
+    expect(Object.fromEntries(image.searchParams)).toMatchObject({ kind: 'lounge', l: '7', last: '5', design: 'official', lang: 'en' })
   })
 
   it('count elige cuántos, sin tope; design elige el diseño', async () => {
     const { store } = memoryStore(undefined, undefined, undefined, undefined, { '7': SUMMARY_LAST })
     const two = await handleInteraction(last([{ name: 'count', type: 4, value: 2 }, opt('design', 'neon')]), store, SITE)
     expect(two).toMatchObject({ data: { embeds: [{ description: 'Showing 2 of 9 Lounge events' }] } })
-    expect(imageOf(two).searchParams.get('count')).toBe('2')
+    expect(imageOf(two).searchParams.get('last')).toBe('2')
     expect(imageOf(two).searchParams.get('design')).toBe('neon')
     // Sin límite: 100 se pide tal cual (y se enseñan las que haya)
     const many = await handleInteraction(last([{ name: 'count', type: 4, value: 100 }]), store, SITE)
-    expect(imageOf(many).searchParams.get('count')).toBe('100')
+    expect(imageOf(many).searchParams.get('last')).toBe('100')
     expect(many).toMatchObject({ data: { embeds: [{ description: 'Showing 7 of 9 Lounge events' }] } })
   })
 
