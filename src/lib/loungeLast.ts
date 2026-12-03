@@ -14,7 +14,7 @@ import type { WarDesign } from './warDesign.js'
 /** Mesas por defecto */
 export const DEFAULT_LAST = 10
 /** Máximo de eventos de /last_list (filas y puntos de la gráfica) para que se vea bien */
-export const MAX_LAST_LIST = 15
+export const MAX_LAST_LIST = 20
 /** La gráfica solo sale con pocos eventos: con más, la tabla ocupa el sitio y la gráfica queda apretada */
 export const CHART_MAX_EVENTS = 5
 export const RECENT_ROWS = MAX_LAST_LIST

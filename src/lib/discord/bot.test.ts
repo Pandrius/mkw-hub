@@ -711,12 +711,12 @@ describe('/last', () => {
     expect(many).toMatchObject({ data: { embeds: [{ description: 'Showing 7 of 9 Lounge events' }] } })
   })
 
-  it('/last_list manda la gráfica y la tabla con tope de 15', async () => {
+  it('/last_list manda la gráfica y la tabla con tope de 20', async () => {
     const { store } = memoryStore(undefined, undefined, undefined, undefined, { '7': SUMMARY_LAST })
     const def = await handleInteraction(command('last_list', []), store, SITE)
     expect(Object.fromEntries(imageOf(def).searchParams)).toMatchObject({ kind: 'last', l: '7', count: '10' })
     const many = await handleInteraction(command('last_list', [{ name: 'count', type: 4, value: 100 }]), store, SITE)
-    expect(imageOf(many).searchParams.get('count')).toBe('15')
+    expect(imageOf(many).searchParams.get('count')).toBe('20')
   })
 
   it('sin cuenta en el Lounge avisa en vez de mandar una imagen vacía', async () => {

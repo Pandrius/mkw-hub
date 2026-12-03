@@ -310,14 +310,14 @@ export const COMMANDS = [
   {
     ...base,
     name: 'last_list',
-    ...d('Table of your last Lounge events, with a chart if few (max 15)', 'Tabla de tus últimos eventos del Lounge, con gráfica si son pocos (máx. 15)'),
+    ...d('Table of your last Lounge events, with a chart if few (max 20)', 'Tabla de tus últimos eventos del Lounge, con gráfica si son pocos (máx. 20)'),
     options: [
       {
         name: 'count',
-        ...d('How many events (default 10, max 15)', 'Cuántos eventos (por defecto 10, máx. 15)'),
+        ...d('How many events (default 10, max 20)', 'Cuántos eventos (por defecto 10, máx. 20)'),
         type: 4,
         min_value: 1,
-        max_value: 15,
+        max_value: 20,
       },
       playerOption,
       {
