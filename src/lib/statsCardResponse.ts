@@ -2,6 +2,7 @@
  * Respuesta HTTP con una tarjeta de estadísticas de un jugador como imagen PNG, para el bot de Discord. La sirve api/table.ts:
  *   /api/table?kind=lounge&l=<id del jugador en el Lounge>[&season=N][&design=official][&lang=es|en][&v=<versión>]   estadísticas del Lounge (/stats)
  *   /api/table?kind=lounge&l=<id del jugador en el Lounge>&last=N[&design=…][&lang=…][&v=…]                           las mismas estadísticas de las últimas N mesas (/last)
+ *   /api/table?kind=last&l=<id del Lounge>[&count=1-15][&design=…][&lang=…][&v=…]   gráfica y tabla de los últimos eventos (/last_list)
  *   /api/table?kind=tracks&p=<id del perfil>[&type=all|war|lounge|sq][&n=4][&show=both|best|worst|8-16][&design=…][&lang=…][&v=…]   pistas (/stats mode:Tracks)
  * (en el plan Hobby de Vercel solo caben 12 funciones, así que comparte la de las tablas). Dibuja con el mismo motor y los mismos
  * diseños que las tablas. Lee de la base de datos lo mismo que ya enseña la web; `v` solo sirve para que Discord no reutilice una imagen
@@ -16,11 +17,12 @@ import { medalSvg, type MedalKind } from './medalSvg.js'
 import type { Glyph } from './achievements.js'
 import type { Tier } from './badges.js'
 import { ensureCachePlayer } from './loungeSync.js'
-import { loungeCardLabels } from './discord/loungeView.js'
+import { lastCardLabels, loungeCardLabels } from './discord/loungeView.js'
 import { tracksCardLabels } from './discord/tracksView.js'
 import { asFilter } from './discord/statsView.js'
 import { supabaseBotStore } from './discord/store.js'
 import { drawLoungeCard } from './loungeCard.js'
+import { DEFAULT_LAST, MAX_LAST_LIST, drawLastCard } from './loungeLast.js'
 import { fontReader } from './serverFonts.js'
 import { computePlayerAnalytics } from './playerAnalytics.js'
 import { renderCanvasPng } from './tableImageServer.js'
@@ -114,7 +116,7 @@ export async function statsCardResponse(url: URL): Promise<Response> {
   const profileId = url.searchParams.get('p') ?? ''
   const loungeId = Number(url.searchParams.get('l'))
   if (kind === 'compare') return await compareCardResponse(url)
-  if (kind !== 'lounge' && kind !== 'tracks') return new Response('Bad request', { status: 400 })
+  if (kind !== 'lounge' && kind !== 'last' && kind !== 'tracks') return new Response('Bad request', { status: 400 })
   // Lounge y últimas mesas van por el id del jugador del Lounge (no hace falta tener cuenta en la web); pistas, por el perfil de la web
   if (kind === 'tracks' ? !UUID.test(profileId) : !Number.isInteger(loungeId) || loungeId < 1) return new Response('Bad request', { status: 400 })
 
@@ -134,7 +136,11 @@ export async function statsCardResponse(url: URL): Promise<Response> {
     const store = supabaseBotStore(admin)
     const read = fontReader(url.origin)
     let png: Buffer | null
-    if (kind === 'tracks') {
+    if (kind === 'last') {
+      const count = Math.min(MAX_LAST_LIST, Math.max(1, intParam(url, 'count') ?? DEFAULT_LAST))
+      const summary = await store.lastLoungeEvents(loungeId, count)
+      png = summary.events.length === 0 ? null : await renderCanvasPng(read, () => drawLastCard(summary, lastCardLabels(lang, summary), design))
+    } else if (kind === 'tracks') {
       const filter = asFilter(url.searchParams.get('type'))
       const analytics = computePlayerAnalytics(await store.timeline(profileId), filter)
       if (analytics) {

@@ -1,6 +1,6 @@
 import { loungeStatsFor, type LoungeCardLabels, type LoungeSummary } from '../loungeCard.js'
 import { rankColorInt } from '../loungeRanks.js'
-import { type LastSummary } from '../loungeLast.js'
+import { RECENT_ROWS, type LastCardLabels, type LastSummary } from '../loungeLast.js'
 import { msg, type BotLang } from './messages.js'
 import type { Embed } from './types.js'
 
@@ -71,6 +71,29 @@ export function loungeEmbed(summary: LoungeSummary, o: LoungeEmbedOptions): Embe
 
 // --- /last ---------------------------------------------------------------------------------------
 
+/** Textos de la tarjeta de las últimas mesas del Lounge en el idioma elegido */
+export function lastCardLabels(lang: BotLang, summary: Pick<LastSummary, 'events' | 'total'>): LastCardLabels {
+  return {
+    title: msg(lang, 'cardLast'),
+    subtitle: msg(lang, 'cardLoungeSubtitle'),
+    shown: msg(lang, 'cardShown', { n: summary.events.length, total: summary.total }),
+    history: msg(lang, 'cardHistoryLast', { n: summary.events.length }),
+    recent: msg(lang, 'cardRecent', { n: Math.min(RECENT_ROWS, summary.events.length) }),
+    date: msg(lang, 'colDate'),
+    tier: msg(lang, 'colTier'),
+    mode: msg(lang, 'colMode'),
+    score: msg(lang, 'colScore'),
+    place: msg(lang, 'colPlace'),
+    change: msg(lang, 'colChange'),
+    mmr: msg(lang, 'colMmr'),
+    partnersAvg: msg(lang, 'colPAvg'),
+    peak: msg(lang, 'cardPeak'),
+    avgRank: msg(lang, 'cardRankShort'),
+    net: msg(lang, 'loungeNet'),
+  }
+}
+
+
 export type LastEmbedOptions = {
   loungeId: number
   count: number
@@ -88,6 +111,20 @@ export function lastEmbed(summary: LastSummary, o: LastEmbedOptions): Embed {
     description: msg(o.lang, 'lastDescription', { n: summary.events.length, total: summary.total }),
     url: o.siteUrl,
     color: summary.mmr ?? summary.events[0]?.newMmr ? rankColorInt((summary.mmr ?? summary.events[0]?.newMmr) as number) : COLOR_LOUNGE,
+    image: { url: `${o.siteUrl}/api/table?${params.toString()}` },
+    footer: { text: msg(o.lang, 'web') },
+  }
+}
+
+/** /last_list: gráfica de MMR y tabla de los últimos N eventos */
+export function lastListEmbed(summary: LastSummary, o: LastEmbedOptions): Embed {
+  const params = new URLSearchParams({ kind: 'last', l: String(o.loungeId), count: String(o.count), design: o.design ?? DEFAULT_CARD_DESIGN, lang: o.lang, v: o.version })
+  const mmr = summary.mmr ?? summary.events[0]?.newMmr
+  return {
+    title: `${summary.name} · ${msg(o.lang, 'cardLast')}`,
+    description: msg(o.lang, 'lastDescription', { n: summary.events.length, total: summary.total }),
+    url: o.siteUrl,
+    color: mmr ? rankColorInt(mmr) : COLOR_LOUNGE,
     image: { url: `${o.siteUrl}/api/table?${params.toString()}` },
     footer: { text: msg(o.lang, 'web') },
   }

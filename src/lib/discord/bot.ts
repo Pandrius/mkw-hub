@@ -3,8 +3,8 @@ import { normalize } from '../teamRank.js'
 import { parseTime } from '../time.js'
 import type { EventDetail, EventKind } from '../events'
 import type { TimedResult } from '../form'
-import { DEFAULT_LAST, type LastSummary } from '../loungeLast.js'
-import { lastEmbed, loungeEmbed, type LoungeSummary } from './loungeView.js'
+import { DEFAULT_LAST, MAX_LAST_LIST, type LastSummary } from '../loungeLast.js'
+import { lastEmbed, lastListEmbed, loungeEmbed, type LoungeSummary } from './loungeView.js'
 import { msg, type BotLang, type BotMessageKey } from './messages.js'
 import {
   RACES_PER_EVENT,
@@ -546,6 +546,18 @@ async function showLast(ctx: Ctx, opts: Record<string, unknown>): Promise<Intera
   })
 }
 
+/** /last_list: gráfica de MMR y tabla de los últimos eventos del Lounge (hasta 15) */
+async function showLastList(ctx: Ctx, opts: Record<string, unknown>): Promise<InteractionResponse> {
+  const subject = await loungeSubjectOf(ctx, opts)
+  const count = Math.min(MAX_LAST_LIST, Math.max(1, int(opts.count) ?? DEFAULT_LAST))
+  const summary = await ctx.store.lastLoungeEvents(subject.loungeId, count)
+  const fresh = summary.events.length === 0 && summary.total === 0
+  if (summary.events.length === 0 && !fresh) throw new UserError('noLastEvents', { name: summary.name || subject.name })
+  return reply({
+    embeds: [lastListEmbed({ ...summary, name: summary.name || subject.name }, { loungeId: subject.loungeId, count, design: str(opts.design), lang: 'en', siteUrl: ctx.siteUrl, version: String(Math.floor(Date.now() / 60_000)) })],
+  })
+}
+
 /** /show_ach: progreso en un logro o insignia (por defecto, el de mayor nivel que esté más cerca del siguiente) */
 async function showAch(ctx: Ctx, opts: Record<string, unknown>): Promise<InteractionResponse> {
   const subject = await subjectOf(ctx, opts)
@@ -900,6 +912,7 @@ export async function handleInteraction(i: Interaction, store: BotStore, options
     if (name === 'register') return await register(ctx)
     if (name === 'stats') return await showStats(ctx, optionsOf(top))
     if (name === 'last') return await showLast(ctx, optionsOf(top))
+    if (name === 'last_list') return await showLastList(ctx, optionsOf(top))
     if (name === 'track') return await showTrack(ctx, optionsOf(top))
     if (name === 'compare') return await showCompare(ctx, optionsOf(top))
     if (name === 'table') return await makeTable(ctx, optionsOf(top))

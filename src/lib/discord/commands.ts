@@ -309,6 +309,27 @@ export const COMMANDS = [
   },
   {
     ...base,
+    name: 'last_list',
+    ...d('Chart and table of your last Lounge events (max 15, or another player’s)', 'Gráfica y tabla de tus últimos eventos del Lounge (máx. 15, o de otro jugador)'),
+    options: [
+      {
+        name: 'count',
+        ...d('How many events (default 5, max 15)', 'Cuántos eventos (por defecto 5, máx. 15)'),
+        type: 4,
+        min_value: 1,
+        max_value: 15,
+      },
+      playerOption,
+      {
+        name: 'design',
+        ...d('Card design (default: Official)', 'Diseño de la tarjeta (por defecto, Oficial)'),
+        type: 3,
+        choices: DESIGN_CHOICES,
+      },
+    ],
+  },
+  {
+    ...base,
     name: 'table',
     ...d(
       'Make a war table from both teams and each player’s points (sorted automatically)',
