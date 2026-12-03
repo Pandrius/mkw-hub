@@ -690,13 +690,13 @@ describe('/last', () => {
   const last = (options: CommandOption[] = []) => command('last', options)
   const imageOf = (res: unknown) => new URL((res as { data: { embeds: { image: { url: string } }[] } }).data.embeds[0].image.url)
 
-  it('por defecto manda los 5 últimos eventos del Lounge como tarjeta', async () => {
+  it('por defecto manda los 10 últimos eventos del Lounge como tarjeta', async () => {
     const { store } = memoryStore(undefined, undefined, undefined, undefined, { '7': SUMMARY_LAST })
     const res = await handleInteraction(last(), store, SITE)
-    expect(res).toMatchObject({ data: { embeds: [{ title: 'Peckmat · Last events', description: 'Showing 5 of 9 Lounge events' }] } })
+    expect(res).toMatchObject({ data: { embeds: [{ title: 'Peckmat · Last events', description: 'Showing 7 of 9 Lounge events' }] } })
     const image = imageOf(res)
     expect(image.origin + image.pathname).toBe('https://mkw-hub.vercel.app/api/table')
-    expect(Object.fromEntries(image.searchParams)).toMatchObject({ kind: 'lounge', l: '7', last: '5', design: 'official', lang: 'en' })
+    expect(Object.fromEntries(image.searchParams)).toMatchObject({ kind: 'lounge', l: '7', last: '10', design: 'official', lang: 'en' })
   })
 
   it('count elige cuántos, sin tope; design elige el diseño', async () => {
@@ -714,7 +714,7 @@ describe('/last', () => {
   it('/last_list manda la gráfica y la tabla con tope de 15', async () => {
     const { store } = memoryStore(undefined, undefined, undefined, undefined, { '7': SUMMARY_LAST })
     const def = await handleInteraction(command('last_list', []), store, SITE)
-    expect(Object.fromEntries(imageOf(def).searchParams)).toMatchObject({ kind: 'last', l: '7', count: '5' })
+    expect(Object.fromEntries(imageOf(def).searchParams)).toMatchObject({ kind: 'last', l: '7', count: '10' })
     const many = await handleInteraction(command('last_list', [{ name: 'count', type: 4, value: 100 }]), store, SITE)
     expect(imageOf(many).searchParams.get('count')).toBe('15')
   })

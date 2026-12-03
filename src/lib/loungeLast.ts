@@ -12,10 +12,11 @@ import { LOUNGE_RANKS, rankOfMmr } from './loungeRanks.js'
 import type { WarDesign } from './warDesign.js'
 
 /** Mesas por defecto */
-export const DEFAULT_LAST = 5
-/** Filas de la tabla de debajo de la gráfica: los últimos eventos */
+export const DEFAULT_LAST = 10
 /** Máximo de eventos de /last_list (filas y puntos de la gráfica) para que se vea bien */
 export const MAX_LAST_LIST = 15
+/** La gráfica solo sale con pocos eventos: con más, la tabla ocupa el sitio y la gráfica queda apretada */
+export const CHART_MAX_EVENTS = 5
 export const RECENT_ROWS = MAX_LAST_LIST
 
 export type LastEvent = {
@@ -121,7 +122,7 @@ const ROW_H = 52
 export function drawLastCard(summary: LastSummary, labels: LastCardLabels, design: WarDesign): HTMLCanvasElement {
   const events = summary.events
   const recent = events.slice(0, RECENT_ROWS)
-  const hasChart = events.length >= 2
+  const hasChart = events.length >= 2 && events.length <= CHART_MAX_EVENTS
   const tableH = 44 + 38 + recent.length * ROW_H + 14
   const H = HEADER_H + STRIP_H + GAP + (hasChart ? CHART_H + GAP : 0) + tableH + GAP + 44
 
