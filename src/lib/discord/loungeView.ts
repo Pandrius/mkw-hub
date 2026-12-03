@@ -84,6 +84,7 @@ export function lastCardLabels(lang: BotLang, summary: Pick<LastSummary, 'events
     mode: msg(lang, 'colMode'),
     score: msg(lang, 'colScore'),
     place: msg(lang, 'colPlace'),
+    position: msg(lang, 'colPosition'),
     change: msg(lang, 'colChange'),
     mmr: msg(lang, 'colMmr'),
     partnersAvg: msg(lang, 'colPAvg'),

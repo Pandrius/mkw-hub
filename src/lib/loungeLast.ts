@@ -101,6 +101,8 @@ export type LastCardLabels = {
   mode: string
   score: string
   place: string
+  /** Tu posición entre los 12 jugadores de la mesa */
+  position: string
   change: string
   mmr: string
   partnersAvg: string
@@ -175,16 +177,18 @@ export function drawLastCard(summary: LastSummary, labels: LastCardLabels, desig
   const colTier = x0 + 185
   const colMode = x0 + 300
   const colScore = x0 + 530
-  const colPlace = x0 + 655
-  const colChange = x0 + 805
-  const colMmr = x0 + 945
-  const colAvg = x0 + 1090
+  const colPosition = x0 + 640
+  const colPlace = x0 + 745
+  const colChange = x0 + 860
+  const colMmr = x0 + 975
+  const colAvg = x0 + 1100
   const headY = y + 74
   const head = `800 15px ${display}`
   text(env, labels.date.toUpperCase(), colDate, headY, head, C.muted)
   text(env, labels.tier.toUpperCase(), colTier, headY, head, C.muted)
   text(env, labels.mode.toUpperCase(), colMode, headY, head, C.muted)
   text(env, labels.score.toUpperCase(), colScore, headY, head, C.muted, 'right')
+  text(env, labels.position.toUpperCase(), colPosition, headY, head, C.muted, 'right')
   text(env, labels.place.toUpperCase(), colPlace, headY, head, C.muted, 'right')
   text(env, labels.change.toUpperCase(), colChange, headY, head, C.muted, 'right')
   text(env, labels.mmr.toUpperCase(), colMmr, headY, head, C.muted, 'right')
@@ -205,6 +209,7 @@ export function drawLastCard(summary: LastSummary, labels: LastCardLabels, desig
     fitted(env, ev.tier ?? '–', colTier, base, 100, 700, 22, SANS, C.ink, 'left', 14)
     fitted(env, ev.mode ?? '–', colMode, base, 150, 700, 22, SANS, C.ink, 'left', 14)
     text(env, ev.score === null ? '–' : String(ev.score), colScore, base + 2, `800 30px ${display}`, C.ink, 'right')
+    text(env, ev.place === null ? '–' : String(ev.place), colPosition, base + 2, `800 28px ${display}`, ev.place === 1 ? C.accent : C.ink, 'right')
     text(env, ev.rank ? `#${ev.rank}` : '–', colPlace, base + 2, `800 28px ${display}`, ev.rank === 1 ? C.accent : C.ink, 'right')
     text(env, signed(ev.delta), colChange, base + 2, `800 28px ${display}`, ev.delta > 0 ? C.green : ev.delta < 0 ? C.red : C.ink, 'right')
     text(env, String(ev.newMmr), colMmr, base + 2, `800 28px ${display}`, rankOfMmr(ev.newMmr).color, 'right')
